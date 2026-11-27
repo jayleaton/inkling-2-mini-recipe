@@ -1,0 +1,36 @@
+Inkling 2 Mini on TensorFold: a recipe for the TensorFold recipe kit
+Copyright 2026 Jay Leaton
+
+This project's own files are licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The TensorFold recipe kit (kit/ in the published tree)
+  The release of the kit revision recipe.toml's [kit] rev names, added by `recipe publish`: kit/recipe checks the
+  tarball against kit/SHA256SUMS before it runs it. Copyright 2026 Jay Leaton, Apache License, Version 2.0 (see
+  LICENSE).
+
+TensorFold
+  https://github.com/ashhart/TensorFold
+  Copyright 2026 TensorFold contributors. Apache License, Version 2.0 from 0.6.0; code written before 0.6.0 also keeps
+  its MIT notice (TensorFold's LICENSES/MIT.txt). TensorFold's NOTICE reads: "TensorFold / Copyright 2026 TensorFold
+  contributors / https://github.com/ashhart/TensorFold".
+  The files in patches/ modify TensorFold's source and are applied to it with git am before the build. Their changes
+  are this project's work under the Apache License, Version 2.0; patches/metal/0001 and 0002 carry TensorFold pull
+  requests #4622 (Seth For Privacy, sethforprivacy) and #4917 (Christian Schröder, cwschroeder), and
+  patches/cuda/0010-0016 carry #4858 (Anders, ajensenwaud) and #5197 (netrunner, plotarmordev), and 0017-0024 carry
+  #5059 (Anders, ajensenwaud), under TensorFold's license. The TensorFold code they modify, and quote as diff context,
+  stays under TensorFold's licenses; keep TensorFold's NOTICE and its MIT notice with any copy of a patched tree.
+
+Qwenputer (patches/cuda/0008)
+  https://github.com/divagr18/qwenputer by Divyansh Agrawal, MIT License, revision bec1a0c.
+  Copyright (c) 2026 Divyansh Agrawal. The patch adds the license text as LICENSES/Qwenputer-MIT.txt in the patched
+  tree; the runner's optional circuit artifacts are compiled from it and are not part of this repository.
+
+Reference recipe (nothing of it is copied here)
+  https://github.com/MiaAI-Lab/Inkling-2-Mini-DGX-Spark-TensorFold by Mia's AI Lab (MiaAI-Lab), built on Jürgen
+  Schmied's Inkling 2 Mini CUDA engine (TensorFold pull request #4441). It is the reference this recipe follows; see
+  CREDITS.md.
+
+Model files (downloaded by the user; not part of this repository)
+  thinkingmachines/Inkling-2-Mini by Thinking Machines Lab and incoai/Inkling-2-Mini-DFlash2 by Inco AI, each under the
+  Apache License, Version 2.0 (Inkling 2 Mini with the Model Acceptable Use Policy at
+  https://thinkingmachines.ai/model-acceptable-use-policy/). Nothing of them is copied, modified or redistributed here.

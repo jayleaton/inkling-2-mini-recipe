@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "kind": "gate",
+ "testkit": "0.4.1",
+ "kit": "8560073d24ef0488a3fbcf1b8ca080b01e94b2c7",
+ "dev": false,
+ "recipe": "inkling-2-mini",
+ "hardware": "apple-silicon",
+ "engine": {
+  "name": "metal",
+  "rev": "eff4e5b7545477750df78916a0fc07eb4a69bf1e",
+  "tree": "1d6fc8d74879214f6284a04a9d6668a71f089451",
+  "series": 2
+ },
+ "target": "mac",
+ "written": "2026-11-27T00:20:52Z",
+ "mock": false,
+ "results": [
+  {
+   "gate": "conformance",
+   "passed": true,
+   "line": "5 passed of drafted, repeat, concurrent, refusals, cancel; 5/5 plants red; resumed, evict not run (no fresh URL)",
+   "skipped": false,
+   "seconds": 375.380372249987
+  },
+  {
+   "gate": "hashes",
+   "passed": true,
+   "line": "12/12 equal; red with every seed moved",
+   "skipped": false,
+   "seconds": 121.24633987504058
+  },
+  {
+   "gate": "nondeterminism",
+   "passed": true,
+   "line": "16 copies of fibonacci-raw (up to 16 open at once); one output a mode",
+   "skipped": false,
+   "seconds": 48.64019312500022
+  },
+  {
+   "gate": "canary",
+   "passed": true,
+   "line": "3/3 probes",
+   "skipped": false,
+   "seconds": 3.6373937090393156
+  },
+  {
+   "gate": "mmlu",
+   "passed": true,
+   "line": "needs --mmlu",
+   "skipped": true,
+   "seconds": 0.0
+  },
+  {
+   "gate": "tools",
+   "passed": true,
+   "line": "2/2 chains",
+   "skipped": false,
+   "seconds": 7.997410875046626
+  }
+ ]
+}

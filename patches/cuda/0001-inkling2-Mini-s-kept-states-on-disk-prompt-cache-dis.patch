@@ -1,0 +1,159 @@
+From e66edf3ee7f69f33584f4e1c5916c73eb2d663d5 Mon Sep 17 00:00:00 2001
+From: Jay Leaton <58495321+jayleaton@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 21:05:13 +0700
+Subject: [PATCH 01/26] inkling2: Mini's kept states on disk
+ (--prompt-cache-disk)
+
+cuda_disk.zig is the kept view native/cuda_kept.zig reads for main's
+Mini engine: Model.copyState's copies as parts (each visit's K then V by
+key head, a global cache's rows from position 0, a sliding cache's tail,
+then every convolution state), a blank state to read a kept one into,
+save and drop through the backend, and the KV form the store's key binds
+(the window, visits, loop passes and hidden width). The probe prefills
+without a drafter. Without --prompt-cache-disk nothing changes.
+---
+ zig/src/families/inkling2/cuda_disk.zig   | 76 +++++++++++++++++++++++
+ zig/src/families/inkling2/cuda_native.zig |  1 +
+ zig/src/native/cuda_kept_test.zig         |  5 +-
+ zig/src/native/cuda_refusal.zig           |  4 +-
+ 4 files changed, 82 insertions(+), 4 deletions(-)
+ create mode 100644 zig/src/families/inkling2/cuda_disk.zig
+
+diff --git a/zig/src/families/inkling2/cuda_disk.zig b/zig/src/families/inkling2/cuda_disk.zig
+new file mode 100644
+index 000000000..220f6878e
+--- /dev/null
++++ b/zig/src/families/inkling2/cuda_disk.zig
+@@ -0,0 +1,76 @@
++//! Inkling 2 Mini's kept states for the disk store (native/cuda_kept.zig): copyState's layout, a blank, its facts.
++const std = @import("std");
++const cuda = @import("cuda");
++const lanes = @import("lanes");
++const native = @import("cuda_native.zig");
++const engine = @import("loop_engine.zig");
++const Allocator = std.mem.Allocator;
++
++pub const Target = native.Owned;
++pub const State = engine.Model.Saved;
++pub const probe_seed: u64 = 0x696b;
++
++pub fn driver(t: *Target) *const cuda.Driver {
++    return t.model.d;
++}
++
++pub fn stream(t: *Target) cuda.Stream {
++    return t.stream;
++}
++
++/// copyState's parts: each visit's K then V by key head (global rows from 0, a sliding tail), then the convolutions.
++pub fn parts(t: *const Target, at: u32, out: anytype, a: Allocator) !void {
++    const m = &t.model;
++    if (at > m.context) return error.PastContext;
++    for (m.w.p.visits[0..m.w.p.n_visits]) |visit| {
++        const layer = m.w.p.at(visit.layer);
++        const rb: u32 = @intCast(@as(usize, layer.heads.dim) * 2);
++        const global = layer.kind == .global;
++        const count: u64 = if (global) at else @min(at, m.w.c.text.window - 1);
++        for (0..2 * @as(usize, layer.heads.kv)) |_| {
++            if (global) {
++                try out.append(a, .{ .bytes = count * rb, .row = rb });
++            } else try out.append(a, .{ .bytes = count * rb });
++        }
++    }
++    try out.append(a, .{ .bytes = m.layout.bytes - m.layout.at(0).conv_offset });
++}
++
++pub fn buffers(st: *const State) [2]?cuda.DeviceBuffer {
++    return .{ st.buf, null };
++}
++
++pub fn blank(t: *Target, at: u32) !*State {
++    const m = &t.model;
++    if (at == 0 or at > m.context) return error.NotAtMark;
++    const lp = m.w.c.text.loop.?;
++    const k = try m.gpa.create(State);
++    errdefer m.gpa.destroy(k);
++    const bytes: usize = @intCast(@max(m.snapshotBytes(at), 256));
++    const buf = try cuda.DeviceBuffer.alloc(m.d, bytes);
++    k.* = .{ .at = at, .visits = m.w.p.n_visits, .passes = lp.passes, .hidden = m.w.c.text.hidden, .buf = buf };
++    return k;
++}
++
++/// The probe prefills without a drafter: a state holds the target's caches and convolutions only.
++pub fn drafts(_: *const Target) bool {
++    return false;
++}
++
++pub fn context(t: *const Target) usize {
++    return t.model.context;
++}
++
++pub fn save(t: *Target, s: *lanes.Stream, at: u32) !*State {
++    return t.backend.saveState(s, at);
++}
++
++pub fn drop(t: *Target, st: *State) void {
++    t.backend.dropState(st);
++}
++
++/// The KV form past what the probe shows: bf16 rows, the sliding window, the visits, loop passes and hidden width.
++pub fn facts(t: *const Target) [4]u64 {
++    const m = &t.model;
++    return .{ m.w.c.text.window, m.w.p.n_visits, m.w.c.text.loop.?.passes, m.w.c.text.hidden };
++}
+diff --git a/zig/src/families/inkling2/cuda_native.zig b/zig/src/families/inkling2/cuda_native.zig
+index 882170e2b..17b41e296 100644
+--- a/zig/src/families/inkling2/cuda_native.zig
++++ b/zig/src/families/inkling2/cuda_native.zig
+@@ -16,6 +16,7 @@ pub const max_segments: u32 = 1;
+ pub const prompt_rows: u32 = engine.prompt_rows;
+ pub const window_rows: u32 = engine.window_rows;
+ pub const explains_open = true;
++pub const kept_view = @import("cuda_disk.zig"); // --prompt-cache-disk's states (native/cuda_kept.zig)
+ 
+ pub const VisionOptions = struct { image_tokens: u32, max_images: u32 };
+ pub const Room = struct { ctx: *anyopaque, read: *const fn (*anyopaque) ?u64 };
+diff --git a/zig/src/native/cuda_kept_test.zig b/zig/src/native/cuda_kept_test.zig
+index 72f8f4cc8..b7214e766 100644
+--- a/zig/src/native/cuda_kept_test.zig
++++ b/zig/src/native/cuda_kept_test.zig
+@@ -334,11 +334,12 @@ test "CUDA kept: core's permit takes a state at the served window whole, within
+     }
+ }
+ 
+-test "CUDA kept: Gemma 4, Dory and Spark2.5 take the store, a family without a view still refuses" {
++test "CUDA kept: Gemma 4, Dory, Spark2.5 and Inkling 2 Mini take the store, a family without a view still refuses" {
+     const gemma = @import("gemma4_cuda");
+     const dory = @import("dory");
+-    inline for (.{ gemma.native, gemma.native31, dory.native, @import("spark25").native }) |F| {
++    inline for (.{ gemma.native, gemma.native31, dory.native, @import("spark25").native, @import("inkling2").native }) |F| {
+         try t.expect(comptime disk.keptDisk(F) != null);
++        _ = &comptime disk.keptDisk(F).?.image; // its image's copies compile against the family's view
+     }
+     const open: api.Open = .{ .dir = "d", .model_type = "dory", .learn_conversations = true };
+     try t.expect(@import("cuda_refusal.zig").family(dory.native, open) == null);
+diff --git a/zig/src/native/cuda_refusal.zig b/zig/src/native/cuda_refusal.zig
+index 4e22f2222..a73d63679 100644
+--- a/zig/src/native/cuda_refusal.zig
++++ b/zig/src/native/cuda_refusal.zig
+@@ -108,7 +108,7 @@ pub fn family(comptime F: type, o: api.Open) ?[]const u8 {
+     const ranked = @hasDecl(F, "Options") and @hasField(F.Options, "rank");
+     if ((o.tp != 1 or (o.given.rank and o.rank != 0)) and !ranked) return no_ranks;
+     // ahead of the drafter's and --learn-conversations' refusals (--spill-gib sets that flag), on a line of its own
+-    if (o.spill == .evicted and F != nemotron.native and @import("cuda_disk.zig").keptDisk(F) == null) return "--spill-gib keeps evicted states on disk for Nemotron, the Qwen hybrids, Flash Next, Gemma 4, Dory and Spark2.5 only on CUDA: serve this model without it";
++    if (o.spill == .evicted and F != nemotron.native and @import("cuda_disk.zig").keptDisk(F) == null) return "--spill-gib keeps evicted states on disk for Nemotron, the Qwen hybrids, Flash Next, Gemma 4, Dory, Spark2.5 and Inkling 2 Mini only on CUDA: serve this model without it";
+     // GLM's disk store writes every rank's part between passes and stages nothing at eviction (cuda_glm_disk.attach)
+     if (F == @import("glm_cuda").native and (o.spill != .off or o.keep != null)) return "--spill-gib and --checkpoint-slots: GLM-5.3-Flash on CUDA keeps states on disk with --learn-conversations alone; serve it without them";
+     // a live-half keep holds one KDA half, and GLM's disk image holds both (cuda_disk_image.zig)
+@@ -118,7 +118,7 @@ pub fn family(comptime F: type, o: api.Open) ?[]const u8 {
+         if (@hasDecl(F, "drafter_refusal")) return F.drafter_refusal; // a family without an MTP head says so itself
+         return "--drafter loads a separate drafter, and this CUDA family drafts with its own MTP head: serve without --drafter";
+     }
+-    if (o.learn_conversations and F != nemotron.native and F != @import("glm_cuda").native and @import("cuda_disk.zig").keptDisk(F) == null) return "--learn-conversations keeps conversation states on disk for Nemotron, GLM-5.3-Flash, the Qwen hybrids, Flash Next, Gemma 4, Dory and Spark2.5 only on CUDA: serve this model without it";
++    if (o.learn_conversations and F != nemotron.native and F != @import("glm_cuda").native and @import("cuda_disk.zig").keptDisk(F) == null) return "--learn-conversations keeps conversation states on disk for Nemotron, GLM-5.3-Flash, the Qwen hybrids, Flash Next, Gemma 4, Dory, Spark2.5 and Inkling 2 Mini only on CUDA: serve this model without it";
+     if (o.learn_conversations and o.tp > 1) if (@import("cuda_disk.zig").keptDisk(F)) |K| if (@hasDecl(K, "one_rank") and K.one_rank) return "--learn-conversations keeps one rank's states on disk for this CUDA family: serve without --tp or without --learn-conversations";
+     if (o.kv8 and !(@hasDecl(F, "Options") and @hasField(F.Options, "kv8"))) return "--kv-cache fp8: this CUDA family keeps bf16 caches; serve without it";
+     if (o.prompt_int8 and !(@hasDecl(F, "Options") and @hasField(F.Options, "prompt_int8"))) return "--prompt-precision int8: this CUDA family's prompt matmuls take bf16 inputs; serve without it";
+-- 
+2.56.0
+

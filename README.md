@@ -1,0 +1,90 @@
+# Inkling 2 Mini on TensorFold
+
+Serves [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) through TensorFold's OpenAI-compatible
+server on one Apple Silicon Mac or one DGX Spark. The recipe is [`recipe.toml`](recipe.toml) plus the model's own
+files; the TensorFold recipe kit at the revision `[kit] rev` names fetches, patches, builds, serves, gates, benches and
+soaks it. The published tree carries that kit release in [`kit/`](kit): `kit/recipe` checks it against
+`kit/SHA256SUMS`, unpacks it into `kit/.release/` and runs it, so nothing else needs cloning.
+
+| Profile | Hardware | Engine | Serves |
+| --- | --- | --- | --- |
+| `mac` | `apple-silicon`, 64 GB or more | upstream main + `patches/metal` | 2 chats × 131,072 tokens, the DFlash 2 drafter, images |
+| `spark` | `gb10x1` | upstream main + `patches/cuda` | 2 chats × 131,072 tokens, kept states on the NVMe, DSpark, images, the compute lane |
+| `spark-plain` | `gb10x1` | as `spark` | `spark` without its drafter, the base `recipe bench spark-plain spark` measures DSpark against |
+
+## Run
+
+```sh
+tensorfold pull thinkingmachines/Inkling-2-Mini     # then check it against config/weights.sha256
+tensorfold pull incoai/Inkling-2-Mini-DFlash2       # the Mac's drafter; check it against config/drafter.sha256
+kit/recipe prepare --engine metal engine            # or --engine cuda on the Spark
+kit/recipe serve mac engine MODEL                   # or spark
+kit/recipe gate mac                                 # against the running server
+```
+
+`kit/recipe soak spark engine MODEL` runs the 30-minute soak. Every command and flag is in the kit's README
+(`kit/.release/*/README.md` once `kit/recipe` has run).
+
+## Patches
+
+Each series is `git format-patch` output on the pinned upstream commit, our own work, credited in
+[CREDITS.md](CREDITS.md).
+
+| Series | Patch | What |
+| --- | --- | --- |
+| `metal` | 0001 | with a drafter, the window fit prices a token at a token's bytes (after TensorFold #4622) |
+| | 0002 | the native Metal DFlash 2 drafter (after TensorFold #4917) |
+| `cuda` | 0001 | Mini's kept states on disk (`--prompt-cache-disk`) |
+| | 0002 | structured output and required or named tool calls: main advertises them on CUDA but refused every masked row |
+| | 0003-0006 | the compute lane: `code_interpreter` calls run in a Landlock and seccomp sandbox inside the reply (`TF_INKLING2_COMPUTE_LANE`, on in `spark`) |
+| | 0007 | a call to an undeclared function goes out as a call, as vLLM returns it |
+| | 0008-0009 | the in-model runner and S3 (`TF_INKLING2_RUNNER`, opt-in) |
+| | 0010-0016 | DSpark: the checkpoint's `mtp.safetensors` drafts for Mini on CUDA, batched across streams (after TensorFold #4858 and #5197) |
+| | 0017-0024 | the CUDA vision tower sized and normed from the config, on the core ViT kernels (from TensorFold #5059) |
+| | 0025-0026 | images on Mini's one-GPU CUDA engine under `--vision` |
+
+## Receipts
+
+[`receipts/`](receipts) holds the kit's receipts from real runs: `mac` on an M5 Ultra, `spark` on one DGX Spark.
+
+| Receipt | Run | Result |
+| --- | --- | --- |
+| `gate-mac.json` | `recipe gate mac` | conformance 5/5, hashes 12/12, nondeterminism, canary 3/3, tools 2/2 |
+| `gate-mac-hashes.json` | hashes and nondeterminism, after the chat prompt's thinking flag was dropped | 12/12 |
+| `soak-mac.json` | `recipe soak mac`, 30 minutes | stable, 223 requests, 0 failed |
+| `gate-spark.json` | `recipe gate spark` | hashes, nondeterminism, canary, tools pass; conformance's `drafted` and `concurrent` are equal on every reply (10/10, 76/76) but unproven without a drafter |
+| `gate-spark-hashes.json` | hashes and nondeterminism, after the chat flag change | 12/12 |
+| `bench-spark-lane.json` | `recipe bench spark spark-lane --control spark` on the DSpark and vision tree, before the lane went on | no difference, equal tokens (33.5 tok/s code and 32.5 chat at 1 stream, 63.2 and 55.5 at 2) |
+| `gate-spark-plain.json` | hashes and nondeterminism on the DSpark tree, without the drafter | 12/12, equal to `spark` on PR #1's tree |
+| `gate-spark-dspark.json` | `recipe gate spark` with DSpark | conformance 5/5 (plants 5/5 red), hashes 12/12, nondeterminism, canary 3/3, tools 2/2 |
+| `bench-spark-dspark.json` | `recipe bench spark-plain spark --control spark-plain` | better: code +39.2%, chat +32.7% at 1 stream; +45.3%, +24.7% at 2; equal tokens |
+| `vision-spark.json` | two image prompts with known answers, drafted and plain | 2/2 right, drafted == plain |
+| `gate-spark-vision.json` | `recipe gate spark` with DSpark and images | conformance 5/5 (plants 5/5 red), hashes 12/12 (text unchanged), nondeterminism, canary 3/3, tools 2/2 |
+| `gate-spark-lane.json` | `recipe gate spark` with the compute lane on (the server's environment held `TF_INKLING2_COMPUTE_LANE=1`) | conformance 5/5 (plants 5/5 red), hashes 12/12 (unchanged), nondeterminism, canary 3/3, tools 2/2 |
+| `soak-spark.json` | `recipe soak spark` with the compute lane on, 30 minutes | stable, 6 probes, 125 requests, 0 failed |
+
+`gate-mac.json` and `soak-mac.json` ran on kit `8560073`; its `kit/` and `testkit/` are identical to `539b913`'s.
+
+## Known gaps
+
+- On CUDA a picture over `--vision-image-tokens` (default 4096) is refused, where Metal resizes it.
+- `spark` keeps states in `.recipe/sessions` under the directory `recipe serve` runs from; run it from a checkout on
+  the NVMe.
+- The tool-full runner needs its circuit and graph bank files by path, which a manifest cannot name yet; it is not an
+  arm.
+
+## Switches
+
+`spark` sets one product switch, under the kit's switch policy (`docs/switch-policy.md` in the kit: a product switch
+names its reason, its doc, the hardware it applies to and its receipt):
+
+| Switch | Set by | What | Hardware | Receipt |
+| --- | --- | --- | --- | --- |
+| `TF_INKLING2_COMPUTE_LANE=1` | `spark` (and `spark-plain`, which inherits it) | `code_interpreter` calls run in a Landlock and seccomp sandbox inside the reply (`patches/cuda` 0003-0006) | `gb10x1` | `bench-spark-lane.json` |
+
+It began as an experiment that only a bench arm set; its ABBA against `spark` on the shipped tree, with DSpark and
+images (tree `f10722db`), found no difference on any cell (+0.1% to -0.1%) with equal tokens, so `spark` ships it and the arm is gone.
+
+## License
+
+Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). The patches modify TensorFold's source, which keeps its own licenses.

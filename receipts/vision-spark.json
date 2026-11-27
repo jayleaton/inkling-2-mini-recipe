@@ -1,0 +1,24 @@
+{
+ "probe": "two generated PNGs with known answers, greedy, drafted and \"draft\": false",
+ "profile": "spark",
+ "tree": "f10722dbfe081ee682d17de7e8f0faae4d5f8965",
+ "vision": "pass",
+ "cases": [
+  {
+   "case": "red",
+   "answer": "red",
+   "right": true,
+   "drafted_equals_plain": true,
+   "finish": "stop",
+   "prompt_tokens": 67
+  },
+  {
+   "case": "split",
+   "answer": "blue yellow",
+   "right": true,
+   "drafted_equals_plain": true,
+   "finish": "stop",
+   "prompt_tokens": 82
+  }
+ ]
+}

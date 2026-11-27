@@ -1,0 +1,460 @@
+From b38796fd89c45deb9189661f7ff93ec5bbbc0559 Mon Sep 17 00:00:00 2001
+From: ajensenwaud <ajensenwaud@users.noreply.github.com>
+Date: Mon, 23 Nov 2026 20:24:55 +1100
+Subject: [PATCH 21/26] inkling2: run vision attention on the core ViT kernel
+
+The family's attention was a copy of prefill_attention.cu's
+vision_kernel, so the tower now calls vit.Attention.full at head dim 64,
+the instance and record Qwen3-ASR already brought to main.
+
+(cherry picked from commit 12f82cab749545bf506cf8926a301e5213bd21c0)
+---
+ zig/build/cuda_kernels.zig                    |   2 +-
+ zig/kernels/cuda/inkling2/vision.cu           | 142 +-----------------
+ .../contract/inkling2_experts_records.zig     |   3 +-
+ .../contract/measurements/pending_133.zig     |   1 -
+ zig/src/families/inkling2/vision.zig          |  19 +--
+ zig/tests/cuda/contract_inkling2_experts.zig  |  12 +-
+ .../cuda/contract_inkling2_experts_attn.zig   |  28 ++--
+ 7 files changed, 27 insertions(+), 180 deletions(-)
+
+diff --git a/zig/build/cuda_kernels.zig b/zig/build/cuda_kernels.zig
+index 554940834..96e66938d 100644
+--- a/zig/build/cuda_kernels.zig
++++ b/zig/build/cuda_kernels.zig
+@@ -179,7 +179,7 @@ pub const kernels = [_]Kernel{
+     .{ .name = "inkling2_experts", .src = "inkling2/experts", .flags = &.{ "-O3", "--expt-relaxed-constexpr" } }, // ours: Inkling 2's grouped experts
+     .{ .name = "inkling2_modelopt", .src = "inkling2/modelopt", .flags = &.{ "-O3", "--expt-relaxed-constexpr" } }, // Mini packed experts on BF16 activations
+     .{ .name = "inkling2_loop_math", .src = "inkling2/loop_math", .flags = &.{"-O3"} }, // Mini residuals, cross-pass messages, gates and split QKV
+-    .{ .name = "inkling2_vision", .src = "inkling2/vision", .flags = glue }, // ours: Inkling 2's vision tower glue and attention
++    .{ .name = "inkling2_vision", .src = "inkling2/vision", .flags = glue }, // ours: Inkling 2's vision tower glue
+     .{ .name = "glm_quant", .flags = torch_ops }, // ours: GLM's draft-only weight quantizers, torch at load in the Python family
+     .{ .name = "exl3_linear", .flags = &.{ "-O3", "--expt-relaxed-constexpr" } }, // exl3/linear.cu's device code, tensorfold_exl3_linear_v5
+     .{ .name = "exl3_experts", .flags = &.{ "-O3", "--expt-relaxed-constexpr" } }, // exl3/experts.cu's device code, tensorfold_exl3_experts
+diff --git a/zig/kernels/cuda/inkling2/vision.cu b/zig/kernels/cuda/inkling2/vision.cu
+index 0ae15232e..abc3b6c62 100644
+--- a/zig/kernels/cuda/inkling2/vision.cu
++++ b/zig/kernels/cuda/inkling2/vision.cu
+@@ -1,13 +1,9 @@
+-// Inkling 2's vision tower glue: patch rows to the sequence, axial rotary, layer-scaled residuals, full attention.
++// Inkling 2's vision tower glue: patch rows to the sequence, axial rotary, layer-scaled residuals.
+ #include <cuda_bf16.h>
+ #include <stdint.h>
+ 
+-#include "prefill_attention.cuh"
+-
+ namespace ink2v {
+ 
+-using namespace tf_prefill_attention;
+-
+ constexpr int kWidth = 1024; // the tower's hidden size
+ constexpr int kHeads = 16;
+ constexpr int kDim = 64;
+@@ -18,146 +14,10 @@ __device__ __forceinline__ float bf(__nv_bfloat16 v) { return __bfloat162float(v
+ 
+ __device__ __forceinline__ __nv_bfloat16 tobf(float v) { return __float2bfloat16_rn(v); }
+ 
+-// prefill_attention.cu's vision_kernel body (v1.2.7, verbatim): 16 query rows a warp, 64-key tiles, online softmax.
+-template <int D, int WARPS>
+-__device__ __forceinline__ void attend(const __nv_bfloat16* __restrict__ qkv, __nv_bfloat16* __restrict__ out, int W, int HO,
+-                                       float scale) {
+-    static_assert(D % 16 == 0, "whole 16-dim steps");
+-    constexpr int C = D / 8, RS = C + 1, K16 = D / 16, NT = BN / 8, THREADS = 32 * WARPS;
+-    extern __shared__ uint4 smem[];
+-    const int warp = threadIdx.x / 32, lane = threadIdx.x % 32, g = lane / 4, qd = lane % 4, mt = lane / 8;
+-    const int head = blockIdx.y, wrow = (blockIdx.x * WARPS + warp) * 16, last = W - 1, tiles = (W + BN - 1) / BN;
+-    const int64_t stride = 3LL * HO * D;
+-    const __nv_bfloat16* __restrict__ q = qkv + head * D;
+-    const __nv_bfloat16* __restrict__ kc = qkv + (HO + head) * D;
+-    const __nv_bfloat16* __restrict__ vc = qkv + (2 * HO + head) * D;
+-    auto stage = [&](int t) {                            // tile t's K rows then V rows into buffer t % 2
+-        uint4* dst = smem + (t & 1) * 2 * BN * RS;
+-        for (int i = threadIdx.x; i < 2 * BN * C; i += THREADS) {
+-            const int kv = i / (BN * C), r = (i / C) % BN, c = i % C, key = t * BN + r;
+-            const bool in = key < W;
+-            cp16z(dst + (kv * BN + r) * RS + c, (kv ? vc : kc) + (int64_t)(in ? key : 0) * stride + c * 8, in);
+-        }
+-        commit();
+-    };
+-    uint32_t qa[K16][4];
+-    const int r0 = wrow + g, r1 = r0 + 8;
+-    {
+-        const uint32_t* q0 = reinterpret_cast<const uint32_t*>(q + (int64_t)min(r0, last) * stride);
+-        const uint32_t* q1 = reinterpret_cast<const uint32_t*>(q + (int64_t)min(r1, last) * stride);
+-#pragma unroll
+-        for (int k = 0; k < K16; ++k) {
+-            qa[k][0] = r0 < W ? q0[8 * k + qd] : 0u;
+-            qa[k][1] = r1 < W ? q1[8 * k + qd] : 0u;
+-            qa[k][2] = r0 < W ? q0[8 * k + qd + 4] : 0u;
+-            qa[k][3] = r1 < W ? q1[8 * k + qd + 4] : 0u;
+-        }
+-    }
+-    float o[C][4];
+-#pragma unroll
+-    for (int i = 0; i < C; ++i) o[i][0] = o[i][1] = o[i][2] = o[i][3] = 0.0f;
+-    float m0 = -INFINITY, m1 = -INFINITY, l0 = 0.0f, l1 = 0.0f;
+-    stage(0);
+-    for (int t = 0; t < tiles; ++t) {
+-        cp_wait<0>();
+-        __syncthreads();                                 // tile t landed, and every warp is done with tile t - 1
+-        if (t + 1 < tiles) stage(t + 1);
+-        const uint4* ks = smem + (t & 1) * 2 * BN * RS;
+-        const uint4* vs = ks + BN * RS;
+-        float sc[NT][4];
+-#pragma unroll
+-        for (int k = 0; k < K16; ++k) {
+-#pragma unroll
+-            for (int n = 0; n < NT; n += 2) {
+-                uint32_t b[4];
+-                ldmatrix4(b, ks + (8 * (n + mt / 2) + lane % 8) * RS + 2 * k + mt % 2);
+-                if (k == 0) {
+-                    mma0(sc[n], qa[k], b[0], b[1]);
+-                    mma0(sc[n + 1], qa[k], b[2], b[3]);
+-                } else {
+-                    mma(sc[n], qa[k], b[0], b[1]);
+-                    mma(sc[n + 1], qa[k], b[2], b[3]);
+-                }
+-            }
+-        }
+-        const int kb = t * BN + 2 * qd;
+-        float tm0 = -INFINITY, tm1 = -INFINITY;
+-#pragma unroll
+-        for (int n = 0; n < NT; ++n) {
+-            const int c = kb + 8 * n;
+-            sc[n][0] = c <= last ? __fmul_rn(sc[n][0], scale) : -INFINITY;
+-            sc[n][1] = c + 1 <= last ? __fmul_rn(sc[n][1], scale) : -INFINITY;
+-            sc[n][2] = c <= last ? __fmul_rn(sc[n][2], scale) : -INFINITY;
+-            sc[n][3] = c + 1 <= last ? __fmul_rn(sc[n][3], scale) : -INFINITY;
+-            tm0 = fmaxf(tm0, fmaxf(sc[n][0], sc[n][1]));
+-            tm1 = fmaxf(tm1, fmaxf(sc[n][2], sc[n][3]));
+-        }
+-        for (int x = 1; x <= 2; x *= 2) {
+-            tm0 = fmaxf(tm0, __shfl_xor_sync(0xffffffffu, tm0, x));
+-            tm1 = fmaxf(tm1, __shfl_xor_sync(0xffffffffu, tm1, x));
+-        }
+-        const bool act0 = tm0 != -INFINITY, act1 = tm1 != -INFINITY;
+-        const float n0 = act0 ? fmaxf(m0, tm0) : m0, n1 = act1 ? fmaxf(m1, tm1) : m1;
+-        const float a0 = act0 ? (m0 == -INFINITY ? 0.0f : texp(__fsub_rn(m0, n0))) : 1.0f;
+-        const float a1 = act1 ? (m1 == -INFINITY ? 0.0f : texp(__fsub_rn(m1, n1))) : 1.0f;
+-        float c0[NT], c1[NT];
+-#pragma unroll
+-        for (int n = 0; n < NT; ++n) {
+-            const int c = kb + 8 * n;
+-            sc[n][0] = act0 && c <= last ? texp(__fsub_rn(sc[n][0], n0)) : 0.0f;
+-            sc[n][1] = act0 && c + 1 <= last ? texp(__fsub_rn(sc[n][1], n0)) : 0.0f;
+-            sc[n][2] = act1 && c <= last ? texp(__fsub_rn(sc[n][2], n1)) : 0.0f;
+-            sc[n][3] = act1 && c + 1 <= last ? texp(__fsub_rn(sc[n][3], n1)) : 0.0f;
+-            c0[n] = __fadd_rn(sc[n][0], sc[n][1]);
+-            c1[n] = __fadd_rn(sc[n][2], sc[n][3]);
+-        }
+-        l0 = __fmaf_rn(l0, a0, rowsum(c0));
+-        l1 = __fmaf_rn(l1, a1, rowsum(c1));
+-        m0 = n0;
+-        m1 = n1;
+-#pragma unroll
+-        for (int i = 0; i < C; ++i) {
+-            o[i][0] = __fmul_rn(o[i][0], a0);
+-            o[i][1] = __fmul_rn(o[i][1], a0);
+-            o[i][2] = __fmul_rn(o[i][2], a1);
+-            o[i][3] = __fmul_rn(o[i][3], a1);
+-        }
+-#pragma unroll
+-        for (int j = 0; j < NT / 2; ++j) {               // 16-key chunks, in key order for every output tile
+-            const uint32_t pa[4] = {pack(sc[2 * j][0], sc[2 * j][1]), pack(sc[2 * j][2], sc[2 * j][3]),
+-                                    pack(sc[2 * j + 1][0], sc[2 * j + 1][1]), pack(sc[2 * j + 1][2], sc[2 * j + 1][3])};
+-#pragma unroll
+-            for (int i = 0; i < C; i += 2) {
+-                uint32_t b[4];
+-                ldmatrix4t(b, vs + (16 * j + 8 * (mt % 2) + lane % 8) * RS + i + mt / 2);
+-                mma(o[i], pa, b[0], b[1]);
+-                mma(o[i + 1], pa, b[2], b[3]);
+-            }
+-        }
+-    }
+-#pragma unroll
+-    for (int i = 0; i < C; ++i) {
+-        const int d = 8 * i + 2 * qd;
+-        if (r0 < W)
+-            *reinterpret_cast<uint32_t*>(out + ((int64_t)r0 * HO + head) * D + d) =
+-                pack(tdiv(o[i][0], l0), tdiv(o[i][1], l0));
+-        if (r1 < W)
+-            *reinterpret_cast<uint32_t*>(out + ((int64_t)r1 * HO + head) * D + d) =
+-                pack(tdiv(o[i][2], l1), tdiv(o[i][3], l1));
+-    }
+-}
+-
+ }  // namespace ink2v
+ 
+ using namespace ink2v;
+ 
+-// Block a head and 128 rows: every row of one picture over all its rows (no mask), q | k | v heads of qkv [W, 3 H 64].
+-extern "C" __global__ void __launch_bounds__(256) tf_ink2v_attention(const __nv_bfloat16* __restrict__ qkv,
+-                                                                     __nv_bfloat16* __restrict__ out, int W, int HO,
+-                                                                     float scale) {
+-    attend<kDim, 8>(qkv, out, W, HO, scale);
+-}
+-
+ // Block a sequence row: row 0 the class token bf16(cls + cls_pos), row r the patch r - 1 plus its resampled position.
+ extern "C" __global__ void __launch_bounds__(kThreads) tf_ink2v_embed(const __nv_bfloat16* __restrict__ pe,
+                                                                       const __nv_bfloat16* __restrict__ table,
+diff --git a/zig/src/core/contract/inkling2_experts_records.zig b/zig/src/core/contract/inkling2_experts_records.zig
+index 17a40697a..840b08d5e 100644
+--- a/zig/src/core/contract/inkling2_experts_records.zig
++++ b/zig/src/core/contract/inkling2_experts_records.zig
+@@ -1,4 +1,4 @@
+-//! Inkling 2's inkling2_experts, inkling2_vision images: every SM's compile records (nvcc 13.0, 13.2, 13.3).
++//! Inkling 2's expert and vision launches: every SM's compile records (nvcc 13.0, 13.2, 13.3).
+ const registry = @import("registry.zig");
+ 
+ /// nvcc 13.0's usage (nvcc -cubin per SM at the images' flags); 13.2 pending, 13.3 in measurements/pending_133.zig.
+@@ -6,7 +6,6 @@ pub const cuda = [_]registry.CudaRecord{
+     .{ .launch = .{ .name = "inkling2_experts tf_ink2x_group", .symbol = "tf_ink2x_group", .image = "inkling2_experts", .threads = 1024, .dynamic = 27648, .min_sm = 80 }, .usage = .{ .{ .regs = 28, .static = 144, .bound = 1024 }, .{ .regs = 36, .static = 144, .bound = 1024 }, .{ .regs = 36, .static = 144, .bound = 1024 }, .{ .regs = 35, .static = 144, .bound = 1024 }, .{ .regs = 35, .static = 144, .bound = 1024 } }, .later_pending = true },
+     .{ .launch = .{ .name = "inkling2_experts tf_ink2x_rows", .symbol = "tf_ink2x_rows", .image = "inkling2_experts", .threads = 128, .min_sm = 80 }, .usage = .{ .{ .regs = 156, .static = 32832, .bound = 128 }, .{ .regs = 156, .static = 32832, .bound = 128 }, .{ .regs = 156, .static = 32832, .bound = 128 }, .{ .regs = 144, .static = 32832, .bound = 128 }, .{ .regs = 144, .static = 32832, .bound = 128 } }, .later_pending = true },
+     .{ .launch = .{ .name = "inkling2_experts tf_ink2x_wide", .symbol = "tf_ink2x_wide", .image = "inkling2_experts", .threads = 128, .min_sm = 80 }, .usage = .{ .{ .regs = 167, .static = 4224, .bound = 128 }, .{ .regs = 165, .static = 4224, .bound = 128 }, .{ .regs = 165, .static = 4224, .bound = 128 }, .{ .regs = 128, .static = 4224, .bound = 128 }, .{ .regs = 128, .static = 4224, .bound = 128 } }, .later_pending = true },
+-    .{ .launch = .{ .name = "inkling2_vision tf_ink2v_attention", .symbol = "tf_ink2v_attention", .image = "inkling2_vision", .threads = 256, .dynamic = 36864, .min_sm = 80 }, .usage = .{ .{ .regs = 132, .static = 0, .bound = 256 }, .{ .regs = 132, .static = 0, .bound = 256 }, .{ .regs = 132, .static = 0, .bound = 256 }, .{ .regs = 120, .static = 0, .bound = 256 }, .{ .regs = 120, .static = 0, .bound = 256 } }, .later_pending = true },
+     .{ .launch = .{ .name = "inkling2_vision tf_ink2v_embed", .symbol = "tf_ink2v_embed", .image = "inkling2_vision", .threads = 256, .min_sm = 80 }, .usage = .{ .{ .regs = 32, .static = 0, .bound = 256 }, .{ .regs = 39, .static = 0, .bound = 256 }, .{ .regs = 39, .static = 0, .bound = 256 }, .{ .regs = 30, .static = 0, .bound = 256 }, .{ .regs = 30, .static = 0, .bound = 256 } }, .later_pending = true },
+     .{ .launch = .{ .name = "inkling2_vision tf_ink2v_rope", .symbol = "tf_ink2v_rope", .image = "inkling2_vision", .threads = 256, .min_sm = 80 }, .usage = .{ .{ .regs = 20, .static = 0, .bound = 256 }, .{ .regs = 20, .static = 0, .bound = 256 }, .{ .regs = 20, .static = 0, .bound = 256 }, .{ .regs = 14, .static = 0, .bound = 256 }, .{ .regs = 14, .static = 0, .bound = 256 } }, .later_pending = true },
+     .{ .launch = .{ .name = "inkling2_vision tf_ink2v_scale_add", .symbol = "tf_ink2v_scale_add", .image = "inkling2_vision", .threads = 256, .min_sm = 80 }, .usage = .{ .{ .regs = 11, .static = 0, .bound = 256 }, .{ .regs = 11, .static = 0, .bound = 256 }, .{ .regs = 11, .static = 0, .bound = 256 }, .{ .regs = 12, .static = 0, .bound = 256 }, .{ .regs = 12, .static = 0, .bound = 256 } }, .later_pending = true },
+diff --git a/zig/src/core/contract/measurements/pending_133.zig b/zig/src/core/contract/measurements/pending_133.zig
+index bcddadf49..79bafa454 100644
+--- a/zig/src/core/contract/measurements/pending_133.zig
++++ b/zig/src/core/contract/measurements/pending_133.zig
+@@ -8,7 +8,6 @@ pub const records = [_]Override{
+     .{ .name = "inkling2_experts tf_ink2x_group", .usage = .{ .{ .regs = 28, .static = 144, .bound = 1024 }, .{ .regs = 36, .static = 144, .bound = 1024 }, .{ .regs = 36, .static = 144, .bound = 1024 }, .{ .regs = 35, .static = 144, .bound = 1024 }, .{ .regs = 35, .static = 144, .bound = 1024 } } },
+     .{ .name = "inkling2_experts tf_ink2x_rows", .usage = .{ .{ .regs = 156, .static = 32832, .bound = 128 }, .{ .regs = 156, .static = 32832, .bound = 128 }, .{ .regs = 156, .static = 32832, .bound = 128 }, .{ .regs = 144, .static = 32832, .bound = 128 }, .{ .regs = 144, .static = 32832, .bound = 128 } } },
+     .{ .name = "inkling2_experts tf_ink2x_wide", .usage = .{ .{ .regs = 167, .static = 4224, .bound = 128 }, .{ .regs = 165, .static = 4224, .bound = 128 }, .{ .regs = 165, .static = 4224, .bound = 128 }, .{ .regs = 128, .static = 4224, .bound = 128 }, .{ .regs = 128, .static = 4224, .bound = 128 } } },
+-    .{ .name = "inkling2_vision tf_ink2v_attention", .usage = .{ .{ .regs = 132, .static = 0, .bound = 256 }, .{ .regs = 132, .static = 0, .bound = 256 }, .{ .regs = 132, .static = 0, .bound = 256 }, .{ .regs = 128, .static = 0, .bound = 256 }, .{ .regs = 128, .static = 0, .bound = 256 } } },
+     .{ .name = "inkling2_vision tf_ink2v_embed", .usage = .{ .{ .regs = 32, .static = 0, .bound = 256 }, .{ .regs = 39, .static = 0, .bound = 256 }, .{ .regs = 39, .static = 0, .bound = 256 }, .{ .regs = 30, .static = 0, .bound = 256 }, .{ .regs = 30, .static = 0, .bound = 256 } } },
+     .{ .name = "inkling2_vision tf_ink2v_rope", .usage = .{ .{ .regs = 20, .static = 0, .bound = 256 }, .{ .regs = 20, .static = 0, .bound = 256 }, .{ .regs = 20, .static = 0, .bound = 256 }, .{ .regs = 14, .static = 0, .bound = 256 }, .{ .regs = 14, .static = 0, .bound = 256 } } },
+     .{ .name = "inkling2_vision tf_ink2v_scale_add", .usage = .{ .{ .regs = 11, .static = 0, .bound = 256 }, .{ .regs = 11, .static = 0, .bound = 256 }, .{ .regs = 11, .static = 0, .bound = 256 }, .{ .regs = 12, .static = 0, .bound = 256 }, .{ .regs = 12, .static = 0, .bound = 256 } } },
+diff --git a/zig/src/families/inkling2/vision.zig b/zig/src/families/inkling2/vision.zig
+index 7e5df9323..1060c4e3d 100644
+--- a/zig/src/families/inkling2/vision.zig
++++ b/zig/src/families/inkling2/vision.zig
+@@ -19,12 +19,10 @@ const pre = "model.visual.backbone.";
+ pub const prefixes = [_][]const u8{"model.visual."};
+ /// Image tokens a tower's scratch covers when the caller names no limit: 1280 x 1280 pixels.
+ pub const default_tokens: u32 = 1024;
+-const attn_smem: u32 = 2 * 2 * 64 * (head_dim / 8 + 1) * 16;
+ 
+ /// The family's tower kernels (inkling2/vision.cu).
+ pub const Kernels = struct {
+     mod: cuda.Module,
+-    attention: cuda.Function,
+     embed: cuda.Function,
+     rope: cuda.Function,
+     scale_add: cuda.Function,
+@@ -35,12 +33,10 @@ pub const Kernels = struct {
+         errdefer mod.unload();
+         const k: Kernels = .{
+             .mod = mod,
+-            .attention = try mod.function("tf_ink2v_attention"),
+             .embed = try mod.function("tf_ink2v_embed"),
+             .rope = try mod.function("tf_ink2v_rope"),
+             .scale_add = try mod.function("tf_ink2v_scale_add"),
+         };
+-        try k.attention.allowDynamicShared(attn_smem);
+         return k;
+     }
+ 
+@@ -85,6 +81,7 @@ pub const Tower = struct {
+     d: *const cuda.Driver,
+     k: Kernels,
+     vk: vit.Kernels,
++    fa: vit.Attention,
+     g: vit.Gemms,
+     bufs: std.ArrayList(cuda.DeviceBuffer) = .empty,
+     max_tokens: u32,
+@@ -143,7 +140,9 @@ pub const Tower = struct {
+         errdefer k.unload();
+         var vk = try vit.Kernels.load(d);
+         errdefer vk.unload();
+-        t.* = .{ .gpa = gpa, .d = d, .k = k, .vk = vk, .g = try vit.Gemms.init(gpa, d), .max_tokens = max_tokens, .proj_inter = v.proj_hidden, .hidden = v.text_hidden };
++        var fa = try vit.Attention.load(d);
++        errdefer fa.unload();
++        t.* = .{ .gpa = gpa, .d = d, .k = k, .vk = vk, .fa = fa, .g = try vit.Gemms.init(gpa, d), .max_tokens = max_tokens, .proj_inter = v.proj_hidden, .hidden = v.text_hidden };
+         errdefer {
+             for (t.bufs.items) |*b| b.free();
+             t.bufs.deinit(gpa);
+@@ -221,6 +220,7 @@ pub const Tower = struct {
+         for (t.bufs.items) |*b| b.free();
+         t.bufs.deinit(t.gpa);
+         t.g.deinit();
++        t.fa.unload();
+         t.vk.unload();
+         t.k.unload();
+         t.gpa.destroy(t);
+@@ -284,13 +284,7 @@ pub const Tower = struct {
+         var a: cuda.Args = .{};
+         for ([_]u64{ t.qkv, t.cs, t.sn }) |v| a.add(v);
+         try go(t.k.rope, s, .{ .x = @intCast(R) }, 256, 0, &a);
+-        var b: cuda.Args = .{};
+-        b.add(t.qkv);
+-        b.add(t.att);
+-        b.add(@as(c_int, @intCast(R)));
+-        b.add(@as(c_int, heads));
+-        b.add(@as(f32, 1.0 / @sqrt(@as(f32, head_dim))));
+-        try go(t.k.attention, s, .{ .x = @intCast((R + 127) / 128), .y = heads }, 256, attn_smem, &b);
++        try t.fa.full(s, t.qkv, t.att, R, heads, head_dim, 1.0 / @sqrt(@as(f32, head_dim)));
+         try vit.linear(&t.g, &t.vk, s, t.acc, t.att, l.out_w, l.out_b, t.y, R, width, width);
+         try t.scaleAdd(s, l.ls1, R);
+         try t.vk.layerNorm(s, t.x, l.ln2_w, l.ln2_b, t.xn, R, width, eps);
+@@ -413,7 +407,6 @@ fn testVision(text_hidden: u32) config.Vision {
+ 
+ test "scratch for the default limit stays under 256 MiB" {
+     try std.testing.expect(scratchBytes(testVision(4608), default_tokens) < 256 << 20);
+-    try std.testing.expectEqual(@as(u32, 36864), attn_smem);
+ }
+ 
+ test "the splice copies rows as wide as the config's decoder, Small's 4608 and Mini's 2304" {
+diff --git a/zig/tests/cuda/contract_inkling2_experts.zig b/zig/tests/cuda/contract_inkling2_experts.zig
+index 13206551d..240486d38 100644
+--- a/zig/tests/cuda/contract_inkling2_experts.zig
++++ b/zig/tests/cuda/contract_inkling2_experts.zig
+@@ -17,13 +17,14 @@ pub const Set = struct {
+     ek: ink.experts.Kernels = undefined,
+     vk: ink.vision.Kernels = undefined,
+     mk: ink.modelopt.Kernels = undefined,
++    fa: cuda.vit.Attention = undefined,
+     groups: [2]grouped.Group = undefined,
+     projections: [4]grouped.Grouped = undefined,
+     moe: [13]modelopt.ModelOpt = undefined,
+     embeds: [2]ref.Gated(vision.Embed) = undefined,
+     ropes: [2]ref.Gated(vision.Rope) = undefined,
+     adds: [2]ref.Gated(vision.ScaleAdd) = undefined,
+-    attns: [2]Attention = undefined,
++    attn: Attention = undefined,
+ 
+     pub fn init(set: *Set, gpu: check.Gpu, s: cuda.Stream, a: std.mem.Allocator, list: *std.ArrayList(g.Kernel)) !void {
+         set.ek = try ink.experts.Kernels.load(gpu.d);
+@@ -33,6 +34,8 @@ pub const Set = struct {
+         const sms: usize = @intCast(try gpu.ctx.attribute(.multiprocessor_count));
+         set.mk = try ink.modelopt.Kernels.load(gpu.d, sms);
+         errdefer set.mk.unload();
++        set.fa = try cuda.vit.Attention.load(gpu.d);
++        errdefer set.fa.unload();
+         const rig: rig_.Rig = .{ .gpu = gpu, .s = s };
+         for (&set.groups, 0..) |*x, i| x.* = .{ .rig = rig, .k = &set.ek, .wrong_run = i == 1 };
+         const forms = [4]@import("contract_inkling2_experts_ref.zig").Form{ .rows, .rows, .wide, .wide };
+@@ -57,7 +60,7 @@ pub const Set = struct {
+         for (&set.embeds, 0..) |*x, i| x.* = .{ .rig = rig, .k = .{ .kern = &set.vk, .late = i == 1 } };
+         for (&set.ropes, 0..) |*x, i| x.* = .{ .rig = rig, .k = .{ .kern = &set.vk, .swapped = i == 1 } };
+         for (&set.adds, 0..) |*x, i| x.* = .{ .rig = rig, .k = .{ .kern = &set.vk, .late = i == 1 } };
+-        for (&set.attns, 0..) |*x, i| x.* = .{ .rig = rig, .k = &set.vk, .wide = i == 1 };
++        set.attn = .{ .rig = rig, .att = &set.fa };
+         set.live = true;
+         for (&set.groups) |*x| try list.append(a, x.kernel());
+         for (&set.projections) |*x| try list.append(a, x.kernel());
+@@ -65,18 +68,19 @@ pub const Set = struct {
+         for (&set.embeds) |*x| try list.append(a, x.kernel());
+         for (&set.ropes) |*x| try list.append(a, x.kernel());
+         for (&set.adds) |*x| try list.append(a, x.kernel());
+-        for (&set.attns) |*x| try list.append(a, x.kernel());
++        try list.append(a, set.attn.kernel());
+     }
+ 
+     pub fn deinit(set: *Set) void {
+         if (!set.live) return;
+-        for (&set.attns) |*x| x.deinit();
++        set.attn.deinit();
+         for (&set.adds) |*x| x.deinit();
+         for (&set.ropes) |*x| x.deinit();
+         for (&set.embeds) |*x| x.deinit();
+         for (&set.moe) |*x| x.deinit();
+         for (&set.projections) |*x| x.deinit();
+         for (&set.groups) |*x| x.deinit();
++        set.fa.unload();
+         set.mk.unload();
+         set.vk.unload();
+         set.ek.unload();
+diff --git a/zig/tests/cuda/contract_inkling2_experts_attn.zig b/zig/tests/cuda/contract_inkling2_experts_attn.zig
+index e914309ae..bbe7dbc1e 100644
+--- a/zig/tests/cuda/contract_inkling2_experts_attn.zig
++++ b/zig/tests/cuda/contract_inkling2_experts_attn.zig
+@@ -1,4 +1,4 @@
+-//! tf_ink2v_attention under the contract: the tower's full attention over one picture's rows, head dim 64.
++//! prefill_attention.cu's vision_kernel<64, 8> under the contract: Inkling 2's tower attention over one picture's rows.
+ const std = @import("std");
+ const cuda = @import("cuda");
+ const core = @import("core");
+@@ -12,21 +12,20 @@ const aref = core.attention_ref;
+ const threads = core.contract.reference_threads;
+ 
+ const D = ink.vision.head_dim;
+-const smem: u32 = 2 * 2 * 64 * (D / 8 + 1) * 16; // vision.zig's attn_smem
+ 
+ /// The P x V chain of a row: every key, a 64-key tile at a time.
+ fn keyChain(s: c.Shape) usize {
+     return s.k + 64;
+ }
+ 
+-fn scale(wide: bool) f32 {
+-    return 1.0 / @sqrt(@as(f32, if (wide) 128 else D));
++fn scale() f32 {
++    return 1.0 / @sqrt(@as(f32, D));
+ }
+ 
+ /// Shape: heads (rows), head dim (n), sequence rows W (k): 16 heads at 1, 4 and 32 tokens, two at 256 to 4,096.
+-fn spec(wide: bool) c.Spec {
++fn spec() c.Spec {
+     const served = &[_]c.Shape{ .{ .rows = 2, .n = D, .k = 1025 }, .{ .rows = 16, .n = D, .k = 5 }, .{ .rows = 16, .n = D, .k = 17 }, .{ .rows = 16, .n = D, .k = 129 }, .{ .rows = 2, .n = D, .k = 4097 }, .{ .rows = 2, .n = D, .k = 16385 } };
+-    const name = if (wide) "inkling2 experts control: tf_ink2v_attention scaled for head dim 128" else "inkling2 experts vision tf_ink2v_attention (full attention, head dim 64)";
++    const name = "inkling2 vit vision_kernel<64, 8> (full attention, head dim 64)";
+     return .{ .name = name, .accum = .f32, .depth = keyChain, .ops = 1, .out = .bf16, .tiles = .{ .{}, .{}, .{ .size = 128 } }, .served = served, .sums = .{ .why = attn.why } };
+ }
+ 
+@@ -43,8 +42,7 @@ fn mirrored(rng: std.Random, out: []f32) void {
+ 
+ pub const Attention = struct {
+     rig: rig_.Rig,
+-    k: *const ink.vision.Kernels,
+-    wide: bool = false, // control: the score scale of head dim 128
++    att: *const cuda.vit.Attention,
+     shape: c.Shape = undefined,
+     qkv: []u16 = &.{}, // [W][3 heads 64]: q heads, then k, then v
+     f: []f64 = &.{}, // [3][heads][W][64]: the same in float64
+@@ -70,7 +68,7 @@ pub const Attention = struct {
+     }
+ 
+     pub fn kernel(self: *Attention) g.Kernel {
+-        return .{ .spec = spec(self.wide), .ctx = self, .vt = &vt, .control = if (self.wide) .shapes else null };
++        return .{ .spec = spec(), .ctx = self, .vt = &vt };
+     }
+ 
+     const vt = g.hooks(Attention);
+@@ -148,13 +146,7 @@ pub const Attention = struct {
+     }
+ 
+     pub fn run(self: *Attention) !void {
+-        var a: cuda.Args = .{};
+-        a.add(self.dev);
+-        a.add(self.out);
+-        a.add(@as(c_int, @intCast(self.shape.k)));
+-        a.add(@as(c_int, @intCast(self.heads())));
+-        a.add(scale(self.wide));
+-        try cuda.launch.launch(self.k.attention, .{ .grid = .{ .x = @intCast((self.shape.k + 127) / 128), .y = @intCast(self.heads()) }, .block = .{ .x = 256 }, .shared = smem }, self.rig.s, &a);
++        try self.att.full(self.rig.s, self.dev, self.out, self.shape.k, self.heads(), D, scale());
+         try self.rig.s.synchronize();
+     }
+ 
+@@ -177,7 +169,7 @@ pub const Attention = struct {
+             var want: [D]f64 = undefined;
+             var tol: [D]f64 = undefined;
+             const t = j.t;
+-            const s: f64 = scale(false);
++            const s: f64 = scale();
+             for (j.lo..j.hi) |i| {
+                 const row = i / t.heads();
+                 const head = i % t.heads();
+@@ -227,7 +219,7 @@ pub const Attention = struct {
+         for (p, 0..) |*x, j| {
+             var s: f64 = 0;
+             for (0..D) |e| s += q[e] * k[j * D + e];
+-            x.* = s * scale(false);
++            x.* = s * scale();
+             m = @max(m, x.*);
+         }
+         var l: f64 = 0;
+-- 
+2.56.0
+

@@ -1,0 +1,119 @@
+# Inkling 2 Mini on TensorFold: one Mac (Metal) and one DGX Spark (CUDA), each on upstream main plus this recipe's
+# own patches. recipe update-engine --engine NAME moves a pin to main's head and records the tree it gives.
+
+[recipe]
+name = "inkling-2-mini"
+model = "thinkingmachines/Inkling-2-Mini"
+model_type = "inkling2_loop"
+format = "modelopt-mixed"      # CUDA's name for the checkpoint; Metal's is set on its engine
+ships = ["mac", "spark"]
+served_name = "Inkling-2-Mini"
+port = 8888
+
+[kit]
+rev = "539b913993818185569f4a84936b36ec85b3ee26"
+testkit = ">=0.1,<1"
+
+# Apple Silicon: upstream main + patches/metal 0001-0002 (the window fit with a drafter, the native DFlash 2 drafter).
+[engine.metal]
+hardware = "apple-silicon"
+format = "modelopt-nvfp4"
+repo = "https://github.com/ashhart/TensorFold.git"
+rev = "eff4e5b7545477750df78916a0fc07eb4a69bf1e"
+tree = "1d6fc8d74879214f6284a04a9d6668a71f089451"
+series = ["patches/metal"]
+
+[engine.metal.build]
+steps = [["zig", "build", "native", "-Doptimize=ReleaseFast"]]
+outputs = ["zig-out/native/bin/tensorfold-native"]
+
+# libtfgrammar, for structured output and required or named tool calls. XGRAMMAR=DIR uses a checkout, XGRAMMAR=none
+# skips it, otherwise ENGINE_DIR/.xgrammar is cloned at the tag and checked against the commit.
+[[engine.metal.build.addon]]
+name = "xgrammar"
+var = "XGRAMMAR"
+repo = "https://github.com/mlc-ai/xgrammar"
+tag = "v0.2.8"
+commit = "97787376faee5ed8466cfad57c99855e4ce2f6aa"
+steps = [["zig", "build", "grammar", "-Doptimize=ReleaseFast", "-Dxgrammar={XGRAMMAR}"]]
+outputs = ["zig-out/native/lib/libtfgrammar.dylib"]
+
+# DGX Spark: upstream main + patches/cuda (states on disk, structured output, the compute lane, the in-model runner
+# DSpark, the checkpoint's own drafter, and the vision tower on Mini's one-GPU engine).
+[engine.cuda]
+repo = "https://github.com/ashhart/TensorFold.git"
+rev = "eff4e5b7545477750df78916a0fc07eb4a69bf1e"
+tree = "f10722dbfe081ee682d17de7e8f0faae4d5f8965"
+series = ["patches/cuda"]
+
+# vars are defaults the environment overrides (NVCC=... recipe prepare).
+[engine.cuda.build]
+vars = { NVCC = "/usr/local/cuda/bin/nvcc", GPU = "spark" }
+executables = ["NVCC"]
+steps = [["zig", "build", "-Dgpu={GPU}", "-Dnvcc={NVCC}"]]
+outputs = ["zig-out/native/bin/tensorfold-native"]
+
+[[engine.cuda.build.addon]]
+name = "xgrammar"
+var = "XGRAMMAR"
+repo = "https://github.com/mlc-ai/xgrammar"
+tag = "v0.2.8"
+commit = "97787376faee5ed8466cfad57c99855e4ce2f6aa"
+steps = [["zig", "build", "grammar", "-Dxgrammar={XGRAMMAR}"]]
+outputs = ["zig-out/native/lib/libtfgrammar.so"]
+
+[weights]
+rev = "7a67ae2314b44ef05c87fd1d4d311c58aaeb18f6"
+sha256 = "config/weights.sha256"
+
+[hardware]
+profile = "gb10x1"
+
+[gates]
+conformance = "gates/conformance.json"
+hashes = "gates/hashes.json"
+tool_chains = "gates/tool_chains.json"
+
+# The first cell decides "better"; any cell the bar below decides "worse".
+[bench]
+cells = ["decode.code.x1", "decode.chat.x1", "decode.code.x2", "decode.chat.x2"]
+rounds = 2
+bar = 0.03
+control = true
+
+[soak]
+minutes = 30
+workers = 4
+probe_min = 5
+
+# A Mac with 64 GB or more: 2 chats at 131,072 tokens, the DFlash 2 drafter and images. No disk tier.
+[profile.mac]
+engine = "metal"
+topology = {}
+context = 131072
+parallel = 2
+flags = { no-update-check = true, max-tokens = 32768, thinking = true, temperature = "1.0", top-p = "1.0", top-k = 0, drafter = "incoai/Inkling-2-Mini-DFlash2", vision = true }
+
+# One DGX Spark: 2 chats at 131,072 tokens, kept conversation states on the NVMe under the recipe's .recipe/ folder,
+# DSpark (patches/cuda 0010-0016) drafting from the checkpoint's mtp.safetensors, images (0017-0026), and the compute
+# lane (0003-0006): code_interpreter calls run in a sandbox inside the reply.
+[profile.spark]
+engine = "cuda"
+topology = {}
+context = 131072
+parallel = 2
+flags = { no-update-check = true, max-tokens = 32768, thinking = true, temperature = "1.0", top-p = "1.0", top-k = 0, prompt-cache-disk = ".recipe/sessions", drafter = "{model}", vision = true }
+settings = { TF_INKLING2_COMPUTE_LANE = "1" }
+
+# spark without its drafter, the base recipe bench spark-plain spark measures DSpark against.
+[profile.spark-plain]
+inherits = "spark"
+flags = { drafter = false }
+
+[[switch]]
+name = "TF_INKLING2_COMPUTE_LANE"
+kind = "product"
+reason = "code_interpreter calls run in a Landlock and seccomp sandbox inside the reply; its ABBA against spark on one GB10 found no difference on every cell, with equal token hashes"
+doc = "README.md#switches"
+hardware = ["gb10x1"]
+receipt = "receipts/bench-spark-lane.json"

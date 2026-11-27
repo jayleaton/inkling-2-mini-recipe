@@ -1,0 +1,305 @@
+From 2c2cedade6e306b8e2193fd195d85e9af6cecc54 Mon Sep 17 00:00:00 2001
+From: ajensenwaud <ajensenwaud@users.noreply.github.com>
+Date: Sat, 21 Nov 2026 22:10:18 +1100
+Subject: [PATCH 22/26] core: one image-rows module for the four vision
+ families
+
+RADIO, MiniMax M3, Qwen 27 and Inkling 2 each kept their own copy of
+the placeholder span and the cut that maps a prompt pass onto it. They
+now share core.image_rows, started from RADIO's copy, and each family
+keeps only its own splice.
+
+The cut now works in usize and takes the offset before adding the
+buffer row, as RADIO's did. MiniMax M3 and Inkling 2 already cut in
+usize, so their results are unchanged. RADIO and Qwen 27 no longer
+overflow u32 on a span that ends past 2^32; nothing else changes.
+
+(cherry picked from commit dc13c4ea87af8d9a1d395efb85d7640fc059a88b)
+---
+ zig/src/core/image_rows.zig                 | 41 +++++++++++++++++++++
+ zig/src/core/root.zig                       |  3 ++
+ zig/src/families/inkling2/vision.zig        | 33 +++++------------
+ zig/src/families/minimax_m3/cuda_vision.zig |  9 ++---
+ zig/src/families/qwen27/image_rows.zig      | 10 ++---
+ zig/src/families/radio/rows.zig             | 41 +++------------------
+ 6 files changed, 68 insertions(+), 69 deletions(-)
+ create mode 100644 zig/src/core/image_rows.zig
+
+diff --git a/zig/src/core/image_rows.zig b/zig/src/core/image_rows.zig
+new file mode 100644
+index 000000000..2c477377f
+--- /dev/null
++++ b/zig/src/core/image_rows.zig
+@@ -0,0 +1,41 @@
++//! Image placeholder rows of a prompt: which rows of a pass's image buffer each prompt row takes.
++const std = @import("std");
++
++/// An image's placeholder rows [at, at + n) of the prompt take buffer rows [row, row + n); `image` is its index.
++pub const Span = struct { at: u32, n: u32, row: u32, image: u32 = 0 };
++
++/// What a span gives prompt rows [lo, hi): `n` rows from prompt row `at` on, taken from buffer row `row` on.
++pub const Cut = struct { at: usize, row: usize, n: usize };
++
++/// The part of `sp` prompt rows [lo, hi) cross, or null for none.
++pub fn cut(sp: Span, lo: usize, hi: usize) ?Cut {
++    const from = @max(lo, sp.at);
++    const to = @min(hi, @as(usize, sp.at) + sp.n);
++    return if (from < to) .{ .at = from, .row = sp.row + (from - sp.at), .n = to - from } else null; // offset first
++}
++
++/// Rows the spans hold in all.
++pub fn total(spans: []const Span) u32 {
++    var n: u32 = 0;
++    for (spans) |s| n += s.n;
++    return n;
++}
++
++test "a cut near the top of the u32 range takes its offset before adding the buffer row" {
++    const sp: Span = .{ .at = 0xffffff00, .n = 128, .row = 256 };
++    try std.testing.expectEqual(Cut{ .at = 0xffffff00, .row = 256, .n = 0x40 }, cut(sp, 0xffffff00, 0xffffff40).?);
++    try std.testing.expectEqual(Cut{ .at = 0xffffff40, .row = 320, .n = 0x40 }, cut(sp, 0xffffff40, 0xffffffff).?);
++    try std.testing.expect(cut(sp, 0xffffff80, 0xffffffff) == null);
++    const top: Span = .{ .at = 0xffffff80, .n = 0x100, .row = 0xffffff00 }; // ends past 2^32 on both sides
++    try std.testing.expectEqual(Cut{ .at = 0xffffffc0, .row = 0xffffff40, .n = 0x40 }, cut(top, 0xffffffc0, 0x100000000).?);
++}
++
++test "a chunk takes the rows it crosses: a span cut at both ends, and none past it" {
++    const first: Span = .{ .at = 5, .n = 256, .row = 0 };
++    const second: Span = .{ .at = 300, .n = 300, .row = 256, .image = 1 };
++    try std.testing.expectEqual(Cut{ .at = 200, .row = 195, .n = 61 }, cut(first, 200, 400).?);
++    try std.testing.expectEqual(Cut{ .at = 300, .row = 256, .n = 100 }, cut(second, 200, 400).?);
++    try std.testing.expectEqual(Cut{ .at = 5, .row = 0, .n = 256 }, cut(first, 0, 1000).?);
++    try std.testing.expect(cut(first, 261, 300) == null and cut(second, 600, 700) == null);
++    try std.testing.expectEqual(@as(u32, 556), total(&.{ first, second }));
++}
+diff --git a/zig/src/core/root.zig b/zig/src/core/root.zig
+index fb80de26e..9d9a15b0d 100644
+--- a/zig/src/core/root.zig
++++ b/zig/src/core/root.zig
+@@ -67,6 +67,8 @@ pub const modelopt = @import("modelopt.zig");
+ pub const picture = @import("picture/picture.zig");
+ /// Qwen-VL image input every Qwen3.5-VL checkpoint shares: settings, geometry, M-RoPE positions, the tower's tables.
+ pub const qwen_vl = @import("qwen_vl/qwen_vl.zig");
++/// Image placeholder spans of a prompt and the part of each a prompt pass takes, for every vision family.
++pub const image_rows = @import("image_rows.zig");
+ pub const drafter_release = @import("drafter_release.zig");
+ pub const drafter_layout = @import("drafter_layout.zig");
+ pub const dspine = @import("dspine.zig");
+@@ -154,6 +156,7 @@ test {
+     _ = modelopt;
+     _ = picture;
+     _ = qwen_vl;
++    _ = image_rows;
+     _ = @import("nvfp4_fixture_test.zig");
+     _ = @import("drafter_release_test.zig");
+     _ = kv_pool;
+diff --git a/zig/src/families/inkling2/vision.zig b/zig/src/families/inkling2/vision.zig
+index 1060c4e3d..1626fc423 100644
+--- a/zig/src/families/inkling2/vision.zig
++++ b/zig/src/families/inkling2/vision.zig
+@@ -310,8 +310,8 @@ fn admit(p: image.Prepared, max_tokens: u32) !void {
+     if (T > max_tokens) return error.ImageTooLarge;
+ }
+ 
+-/// Prompt rows [at, at + n) take image rows [row, row + n) (rows of the encoded pictures, in prompt order).
+-pub const Span = struct { at: u32, n: u32, row: u32 };
++const image_rows = core.image_rows;
++pub const Span = image_rows.Span;
+ 
+ /// The placeholder runs of a prompt's ids: each maximal run of image_token is one picture's rows, in order.
+ pub fn spans(a: std.mem.Allocator, ids: []const u32) ![]Span {
+@@ -333,32 +333,19 @@ pub fn spans(a: std.mem.Allocator, ids: []const u32) ![]Span {
+ pub fn check(list: []const Span, pictures: []const image.Prepared) !void {
+     var want: usize = 0;
+     for (pictures) |p| want += p.tokens();
+-    var have: usize = 0;
+-    for (list) |sp| have += sp.n;
+-    if (have != want) return error.ImagePlaceholders;
++    if (image_rows.total(list) != want) return error.ImagePlaceholders;
+ }
+ 
+-/// One copy into a pass: pass row `dst` on takes image rows from `src`, `n` of them.
+-pub const Copy = struct { dst: u32, src: u32, n: u32 };
+-
+-/// The part of a placeholder run inside a pass over prompt positions [lo, hi), if any.
+-pub fn cut(sp: Span, lo: usize, hi: usize) ?Copy {
+-    const a = @max(lo, sp.at);
+-    const b = @min(hi, sp.at + sp.n);
+-    if (a >= b) return null;
+-    return .{ .dst = @intCast(a - lo), .src = @intCast(sp.row + (a - sp.at)), .n = @intCast(b - a) };
+-}
+-
+-/// A copy's bytes for bf16 rows `hidden` wide: the offset into the pass, the offset into the image rows, the length.
+-pub fn copyBytes(c: Copy, hidden: u32) [3]u64 {
++/// A cut's bytes for a pass from `lo`, bf16 rows `hidden` wide: offsets into the pass and the image rows, the length.
++pub fn copyBytes(c: image_rows.Cut, lo: usize, hidden: u32) [3]u64 {
+     const row: u64 = @as(u64, hidden) * 2;
+-    return .{ c.dst * row, c.src * row, c.n * row };
++    return .{ (c.at - lo) * row, c.row * row, c.n * row };
+ }
+ 
+ /// After the normed embedding, a pass's rows at positions [lo, hi) (bf16 at `x`) take their image rows (at `rows`).
+ pub fn splice(d: *const cuda.Driver, s: cuda.Stream, hidden: u32, rows: u64, list: []const Span, lo: usize, hi: usize, x: u64) !void {
+     for (list) |sp| {
+-        const b = copyBytes(cut(sp, lo, hi) orelse continue, hidden);
++        const b = copyBytes(image_rows.cut(sp, lo, hi) orelse continue, lo, hidden);
+         try d.check(d.api.cuMemcpyDtoDAsync_v2(x + b[0], rows + b[1], b[2], s.handle), "cuMemcpyDtoDAsync");
+     }
+ }
+@@ -388,8 +375,8 @@ test "chunked passes give every placeholder the row masked_scatter gives it" {
+         var lo: usize = 0;
+         while (lo < ids.len) : (lo += chunk) {
+             const hi = @min(ids.len, lo + chunk);
+-            for (list) |sp| if (cut(sp, lo, hi)) |c| for (0..c.n) |i| {
+-                got[lo + c.dst + i] = @intCast(c.src + i);
++            for (list) |sp| if (image_rows.cut(sp, lo, hi)) |c| for (0..c.n) |i| {
++                got[c.at + i] = @intCast(c.row + i);
+             };
+         }
+         var next: i32 = 0; // masked_scatter: the k-th placeholder in the prompt takes feature row k
+@@ -413,7 +400,7 @@ test "the splice copies rows as wide as the config's decoder, Small's 4608 and M
+     const sp: Span = .{ .at = 3, .n = 5, .row = 7 };
+     for ([_]u32{ 4608, 2304 }) |h| {
+         const v = testVision(h);
+-        const b = copyBytes(cut(sp, 4, 6).?, v.text_hidden);
++        const b = copyBytes(image_rows.cut(sp, 4, 6).?, 4, v.text_hidden);
+         try std.testing.expectEqual([3]u64{ 0, 8 * @as(u64, h) * 2, 2 * @as(u64, h) * 2 }, b);
+     }
+     // the projector's scratch row is projection_hidden_dim wide (4096 in both releases)
+diff --git a/zig/src/families/minimax_m3/cuda_vision.zig b/zig/src/families/minimax_m3/cuda_vision.zig
+index 5f1b24c48..f5ed74cbb 100644
+--- a/zig/src/families/minimax_m3/cuda_vision.zig
++++ b/zig/src/families/minimax_m3/cuda_vision.zig
+@@ -31,8 +31,7 @@ pub const image_config: vl.Config = .{ .depth = depth, .hidden = width, .heads =
+ /// A request's image limits (--vision): image tokens in all and images.
+ pub const Limits = struct { image_tokens: u32, max_images: u32 };
+ 
+-/// Prompt rows [at, at + n) take image rows [row, row + n).
+-pub const Span = struct { at: u32, n: u32, row: u32 };
++pub const Span = core.image_rows.Span;
+ 
+ /// An image's bytes to patches in merge order: torchvision's antialiased bicubic, then CLIP's mean and std.
+ pub fn prepare(io: std.Io, gpa: std.mem.Allocator, bytes: []const u8, budget: u32) !vl.geometry.Prepared {
+@@ -279,10 +278,8 @@ pub const Images = struct {
+ /// A sequence's image rows over prompt rows [lo, hi) of its pass, into the residual rows at `resid` (row lo first).
+ pub fn splice(mk: *const kern.Kernels, s: cuda.Stream, rows: u64, spans: []const Span, lo: usize, hi: usize, resid: u64) !void {
+     for (spans) |sp| {
+-        const a = @max(lo, sp.at);
+-        const b = @min(hi, sp.at + sp.n);
+-        if (a >= b) continue;
+-        try kern.splice(mk, s, rows + (sp.row + (a - sp.at)) * hidden * 2, resid + (a - lo) * hidden * 4, b - a, hidden);
++        const c = core.image_rows.cut(sp, lo, hi) orelse continue;
++        try kern.splice(mk, s, rows + c.row * hidden * 2, resid + (c.at - lo) * hidden * 4, c.n, hidden);
+     }
+ }
+ 
+diff --git a/zig/src/families/qwen27/image_rows.zig b/zig/src/families/qwen27/image_rows.zig
+index 946bd3412..f99063943 100644
+--- a/zig/src/families/qwen27/image_rows.zig
++++ b/zig/src/families/qwen27/image_rows.zig
+@@ -1,12 +1,12 @@
+ //! A round's rows under M-RoPE: each window's rope positions from its slot's images, and the rows image rows replace.
+ const std = @import("std");
+-const mrope = @import("core").qwen_vl.rope;
++const core = @import("core");
++const mrope = core.qwen_vl.rope;
+ const Ref = @import("projection.zig").Ref;
+ const Round = @import("round_plan.zig").Round;
+ const Frame = @import("gpu_frame.zig").Frame;
+ 
+-/// One image's rows in a prompt pass: prompt rows [at, at + n) take rows [row, row + n) of the pass's image rows.
+-pub const Span = struct { at: u32, n: u32, row: u32 };
++pub const Span = core.image_rows.Span;
+ 
+ /// A prompt pass's images: the stream in `slot` takes `rows` (bf16, the model's width) at its spans.
+ pub const Images = struct { slot: u32, rows: Ref, spans: []const Span };
+@@ -38,8 +38,8 @@ fn placeRows(pos: []i32, takes: []i32, cap: usize, rope: []const mrope.Layout, i
+             pos[2 * cap + row] = x[2];
+             grid = grid or x[1] != x[0] or x[2] != x[0];
+             takes[row] = -1;
+-            if (images) |im| if (im.slot == slot) for (im.spans) |s| if (p >= s.at and p < s.at + s.n) {
+-                takes[row] = @intCast(s.row + (p - s.at));
++            if (images) |im| if (im.slot == slot) for (im.spans) |s| if (core.image_rows.cut(s, p, @as(usize, p) + 1)) |c| {
++                takes[row] = @intCast(c.row);
+                 took = true;
+             };
+         }
+diff --git a/zig/src/families/radio/rows.zig b/zig/src/families/radio/rows.zig
+index af9db179e..760d9b8cc 100644
+--- a/zig/src/families/radio/rows.zig
++++ b/zig/src/families/radio/rows.zig
+@@ -2,10 +2,11 @@
+ const std = @import("std");
+ const cuda = @import("cuda");
+ const Image = @import("lanes").stream.Image;
++const image_rows = @import("core").image_rows;
+ const Allocator = std.mem.Allocator;
+ 
+-/// An image's placeholder rows [at, at + n) of the prompt, its rows from `row` of the buffer, `image` its index.
+-pub const Span = struct { at: u32, n: u32, row: u32, image: u32 };
++pub const Span = image_rows.Span;
++pub const total = image_rows.total;
+ 
+ /// The images a prompt pass from `from` reads, in prompt order, their rows back to back from row 0.
+ pub fn plan(a: Allocator, images: []const Image, from: u32) ![]Span {
+@@ -23,13 +24,6 @@ pub fn plan(a: Allocator, images: []const Image, from: u32) ![]Span {
+     return out.toOwnedSlice(a);
+ }
+ 
+-/// Rows the spans hold in all.
+-pub fn total(spans: []const Span) u32 {
+-    var n: u32 = 0;
+-    for (spans) |s| n += s.n;
+-    return n;
+-}
+-
+ /// bf16 [limit, hidden] row-major: a pass's image rows, filled on rank 0 and broadcast whole to the others.
+ pub const Rows = struct {
+     d: *const cuda.Driver,
+@@ -63,27 +57,13 @@ pub const Rows = struct {
+         const w = r.hidden * 2;
+         for (spans) |sp| {
+             if (sp.row + sp.n > r.limit) return error.ImageRows;
+-            const from, const row, const n = cut(sp, lo, hi) orelse continue;
+-            const src = r.buf.ptr + @as(u64, row) * w;
+-            try r.d.check(r.d.api.cuMemcpyDtoDAsync_v2(emb + @as(u64, from - lo) * w, src, @as(usize, n) * w, s.handle), "cuMemcpyDtoDAsync");
++            const c = image_rows.cut(sp, lo, hi) orelse continue;
++            const src = r.buf.ptr + @as(u64, c.row) * w;
++            try r.d.check(r.d.api.cuMemcpyDtoDAsync_v2(emb + @as(u64, c.at - lo) * w, src, c.n * w, s.handle), "cuMemcpyDtoDAsync");
+         }
+     }
+ };
+ 
+-/// The part of `sp` prompt rows [lo, hi) cross: its first prompt row, its first buffer row, its rows; null for none.
+-pub fn cut(sp: Span, lo: u32, hi: u32) ?[3]u32 {
+-    const from = @max(lo, sp.at);
+-    const to = @min(hi, sp.at + sp.n);
+-    return if (from < to) .{ from, sp.row + (from - sp.at), to - from } else null; // the offset first: no u32 overflow
+-}
+-
+-test "a cut near the top of the u32 range takes its offset before adding the buffer row" {
+-    const sp: Span = .{ .at = 0xffffff00, .n = 128, .row = 256, .image = 0 };
+-    try std.testing.expectEqual([3]u32{ 0xffffff00, 256, 0x40 }, cut(sp, 0xffffff00, 0xffffff40).?);
+-    try std.testing.expectEqual([3]u32{ 0xffffff40, 320, 0x40 }, cut(sp, 0xffffff40, 0xffffffff).?);
+-    try std.testing.expect(cut(sp, 0xffffff80, 0xffffffff) == null);
+-}
+-
+ test "a pass from a restored point plans only the images that end past it, rows back to back" {
+     const a = std.testing.allocator;
+     const imgs = [_]Image{
+@@ -101,12 +81,3 @@ test "a pass from a restored point plans only the images that end past it, rows
+     const overlapping = [_]Image{ imgs[1], imgs[0] };
+     try std.testing.expectError(error.ImageSpans, plan(a, &overlapping, 0));
+ }
+-
+-test "a chunk takes the rows it crosses: a span cut at both ends, and none past it" {
+-    const first: Span = .{ .at = 5, .n = 256, .row = 0, .image = 0 };
+-    const second: Span = .{ .at = 300, .n = 300, .row = 256, .image = 1 };
+-    try std.testing.expectEqual([3]u32{ 200, 195, 61 }, cut(first, 200, 400).?);
+-    try std.testing.expectEqual([3]u32{ 300, 256, 100 }, cut(second, 200, 400).?);
+-    try std.testing.expectEqual([3]u32{ 5, 0, 256 }, cut(first, 0, 1000).?);
+-    try std.testing.expect(cut(first, 261, 300) == null and cut(second, 600, 700) == null);
+-}
+-- 
+2.56.0
+

@@ -1,0 +1,104 @@
+[
+ {
+  "name": "weather",
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "The current weather in a city.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   }
+  ],
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Lisbon right now? Use the tool."
+   }
+  ],
+  "steps": [
+   {
+    "call": "get_weather",
+    "result": "{\"city\": \"Lisbon\", \"sky\": \"clear\", \"celsius\": 19}"
+   }
+  ],
+  "answer": "19"
+ },
+ {
+  "name": "lookup-then-convert",
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "lookup_price",
+     "description": "A product's price in euros.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "product": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "product"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "convert_currency",
+     "description": "Convert an amount between currencies.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "amount": {
+        "type": "number"
+       },
+       "from": {
+        "type": "string"
+       },
+       "to": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "amount",
+       "from",
+       "to"
+      ]
+     }
+    }
+   }
+  ],
+  "messages": [
+   {
+    "role": "user",
+    "content": "Look up the price of the blue kettle, then convert it from EUR to USD with the tools, and tell me the USD amount."
+   }
+  ],
+  "steps": [
+   {
+    "call": "lookup_price",
+    "result": "{\"product\": \"blue kettle\", \"eur\": 40}"
+   },
+   {
+    "call": "convert_currency",
+    "result": "{\"amount\": 43.6, \"currency\": \"USD\"}"
+   }
+  ],
+  "answer": "43.6"
+ }
+]

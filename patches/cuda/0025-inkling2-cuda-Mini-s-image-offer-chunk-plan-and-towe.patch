@@ -1,0 +1,284 @@
+From b8d8f624aa4df978e12e83ad0e1025efeae044e1 Mon Sep 17 00:00:00 2001
+From: Jay Leaton <58495321+jayleaton@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 08:23:34 +0700
+Subject: [PATCH 25/26] inkling2 cuda: Mini's image offer, chunk plan and tower
+ geometry check
+
+pictures.zig holds what Mini's one-GPU engine needs from a request's
+pictures on the host: the server's offer (image.zig's processor, the
+placeholder token, the template's "image" part, picture identity from
+the bytes and grid) and, for one prompt chunk, which pictures it
+crosses and where their encoded rows go, refusing rows that are not
+placeholders, a grid that differs and an overflowing buffer.
+vision.admits checks the fixed tower geometry; only the projector and
+decoder widths come from config.json, so Mini's tower writes 2304-wide
+rows. A host test runs two pictures of one size under the same ids
+through the real prompt cache: neither state answers the other.
+---
+ zig/src/families/inkling2/host_test.zig     |   2 +
+ zig/src/families/inkling2/inkling2.zig      |   2 +
+ zig/src/families/inkling2/pictures.zig      | 125 ++++++++++++++++++++
+ zig/src/families/inkling2/pictures_test.zig |  42 +++++++
+ zig/src/families/inkling2/vision.zig        |  23 ++++
+ 5 files changed, 194 insertions(+)
+ create mode 100644 zig/src/families/inkling2/pictures.zig
+ create mode 100644 zig/src/families/inkling2/pictures_test.zig
+
+diff --git a/zig/src/families/inkling2/host_test.zig b/zig/src/families/inkling2/host_test.zig
+index 1166170ee..c572aba0f 100644
+--- a/zig/src/families/inkling2/host_test.zig
++++ b/zig/src/families/inkling2/host_test.zig
+@@ -7,6 +7,8 @@ test {
+     _ = @import("exl3_pack_test.zig");
+     _ = @import("names.zig");
+     _ = @import("names_test.zig");
++    _ = @import("pictures.zig");
++    _ = @import("pictures_test.zig");
+     _ = @import("plan.zig");
+     _ = @import("loop.zig");
+     _ = @import("loop_model.zig");
+diff --git a/zig/src/families/inkling2/inkling2.zig b/zig/src/families/inkling2/inkling2.zig
+index 807a36fda..cb14733cf 100644
+--- a/zig/src/families/inkling2/inkling2.zig
++++ b/zig/src/families/inkling2/inkling2.zig
+@@ -11,6 +11,7 @@ pub const loop_model = @import("loop_model.zig");
+ pub const loop_math_cuda = @import("loop_math_cuda.zig");
+ pub const native = @import("cuda_native.zig");
+ pub const dspark_ops = @import("dspark_ops.zig");
++pub const pictures = @import("pictures.zig");
+ 
+ /// config.json's name in the release.
+ pub const model_type = "inkling2";
+@@ -27,4 +28,5 @@ test {
+     _ = loop_model;
+     _ = loop_math_cuda;
+     _ = dspark_ops;
++    _ = pictures;
+ }
+diff --git a/zig/src/families/inkling2/pictures.zig b/zig/src/families/inkling2/pictures.zig
+new file mode 100644
+index 000000000..e5a8b73ba
+--- /dev/null
++++ b/zig/src/families/inkling2/pictures.zig
+@@ -0,0 +1,125 @@
++//! Inkling 2 Mini's pictures on one GPU: the server's image offer, and the rows each prompt chunk takes.
++const std = @import("std");
++const core = @import("core");
++const lanes = @import("lanes");
++const image = @import("image.zig");
++
++const image_rows = core.image_rows;
++const identity = core.picture.identity;
++pub const Span = image_rows.Span;
++pub const Image = lanes.stream.Image;
++
++/// A request's image limits (--vision): visual tokens in all and pictures.
++pub const Limits = struct { image_tokens: u32, max_images: u32 };
++
++/// prepare's answer, in the fields the server's offer reads.
++pub const Prepared = struct { pixels: []f32, gh: u32, gw: u32, tokens: u32, hash: u64 };
++
++/// What the engine offers the server: the processor, the template's image token and the limits.
++pub const Offer = struct {
++    io: std.Io,
++    limits: Limits,
++    marks: struct { image: u32 } = .{ .image = image.image_token },
++    mark_ids: [1]u32 = .{image.image_token},
++
++    /// The template writes `<|content_image|>` and `<|end_message|>` itself: the server expands the placeholder alone.
++    pub const template_wraps = true;
++    /// The template's name for an image part, as Metal's Mini offer gives it.
++    pub const part_type = "image";
++
++    /// The server's processor (on the HTTP thread): one token per 40 x 40 cell, refused past the request's budget.
++    pub fn prepare(v: *const Offer, a: std.mem.Allocator, bytes: []const u8, max: u32) !Prepared {
++        const p = try image.prepare(v.io, a, bytes, max);
++        return .{ .pixels = p.pixels, .gh = p.rows, .gw = p.cols, .tokens = p.tokens(), .hash = hashOf(bytes, p.rows, p.cols) };
++    }
++
++    pub fn explain(err: anyerror) ?[]const u8 {
++        if (err == error.ImageTooLarge) return "too large: Inkling 2 Mini on CUDA reads one visual token per 40 x 40 pixels " ++
++            "with no resize, within the request's --vision-image-tokens; send it smaller";
++        return image.explain(err);
++    }
++};
++
++/// The picture's identity in the prompt cache's key: its bytes and its grid.
++pub fn hashOf(bytes: []const u8, rows: u32, cols: u32) u64 {
++    return identity.withGrid(identity.ofBytes(0x1a2b, bytes), .{ rows, cols });
++}
++
++/// The pictures rows [lo, hi) cross, in order: each on its placeholders, its rows at `row` of a `cap`-row buffer.
++pub fn plan(prompt: []const u32, images: []const Image, lo: usize, hi: usize, cap: u32, out: []Span) ![]Span {
++    var n: usize = 0;
++    var row: u32 = 0;
++    var end: usize = 0;
++    for (images, 0..) |im, i| {
++        const at: usize = im.at;
++        if (im.tokens == 0 or at < end or at + im.tokens > prompt.len) return error.Inkling2ImageRows;
++        end = at + im.tokens;
++        if (end <= lo or at >= hi) continue;
++        if (im.tokens != @as(u64, im.gh) * im.gw or im.pixels.len != @as(usize, im.tokens) * image.side * image.side * 3)
++            return error.Inkling2ImageGrid;
++        for (prompt[at..end]) |id| if (id != image.image_token) return error.Inkling2ImageRows;
++        if (n == out.len or im.tokens > cap - row) return error.Inkling2ImageRows;
++        out[n] = .{ .at = im.at, .n = im.tokens, .row = row, .image = @intCast(i) };
++        row += im.tokens;
++        n += 1;
++    }
++    return out[0..n];
++}
++
++/// The picture of `im` as the tower reads it.
++pub fn prepared(im: Image) image.Prepared {
++    return .{ .pixels = @constCast(im.pixels), .rows = im.gh, .cols = im.gw };
++}
++
++fn testImage(px: []const f32, at: u32, gh: u32, gw: u32) Image {
++    return .{ .pixels = px[0 .. @as(usize, gh) * gw * image.side * image.side * 3], .gh = gh, .gw = gw, .at = at, .tokens = gh * gw };
++}
++
++test "a chunk's pictures take buffer rows in prompt order and land on their placeholders" {
++    const t = image.image_token;
++    const px: [6 * image.side * image.side * 3]f32 = @splat(0);
++    const prompt = [_]u32{ 7, t, t, t, t, 9, 9, t, t, 4 };
++    const two = [_]Image{ testImage(&px, 1, 2, 2), testImage(&px, 7, 1, 2) };
++    var out: [4]Span = undefined;
++    const all = try plan(&prompt, &two, 0, prompt.len, 6, &out);
++    try std.testing.expectEqualSlices(Span, &.{ .{ .at = 1, .n = 4, .row = 0 }, .{ .at = 7, .n = 2, .row = 4, .image = 1 } }, all);
++    // a chunk from row 3 to 8 crosses both: the first picture's last two rows, then the second's first
++    const part = try plan(&prompt, &two, 3, 8, 6, &out);
++    try std.testing.expectEqual(@as(usize, 2), part.len);
++    try std.testing.expectEqual(image_rows.Cut{ .at = 3, .row = 2, .n = 2 }, image_rows.cut(part[0], 3, 8).?);
++    try std.testing.expectEqual(image_rows.Cut{ .at = 7, .row = 4, .n = 1 }, image_rows.cut(part[1], 3, 8).?);
++    // a chunk past the pictures takes none, so a text chunk encodes nothing
++    try std.testing.expectEqual(@as(usize, 0), (try plan(&prompt, &two, 9, 10, 6, &out)).len);
++    // the second chunk alone puts the second picture first in its buffer
++    try std.testing.expectEqualSlices(Span, &.{.{ .at = 7, .n = 2, .row = 0, .image = 1 }}, try plan(&prompt, &two, 6, 10, 6, &out));
++}
++
++test "a picture whose rows are not placeholders, whose grid differs or that overflows the buffer is refused" {
++    const t = image.image_token;
++    const px: [6 * image.side * image.side * 3]f32 = @splat(0);
++    const prompt = [_]u32{ 7, t, t, t, t, 9, 9, t, t, 4 };
++    var out: [4]Span = undefined;
++    try std.testing.expectError(error.Inkling2ImageRows, plan(&prompt, &.{testImage(&px, 0, 2, 2)}, 0, 10, 6, &out));
++    var wide = testImage(&px, 1, 2, 2);
++    wide.tokens = 3;
++    try std.testing.expectError(error.Inkling2ImageGrid, plan(&prompt, &.{wide}, 0, 10, 6, &out));
++    const two = [_]Image{ testImage(&px, 1, 2, 2), testImage(&px, 7, 1, 2) };
++    try std.testing.expectError(error.Inkling2ImageRows, plan(&prompt, &two, 0, 10, 5, &out));
++    try std.testing.expectError(error.Inkling2ImageRows, plan(&prompt, &two, 0, 10, 6, out[0..1]));
++    const crossed = [_]Image{ testImage(&px, 1, 2, 2), testImage(&px, 3, 1, 2) };
++    try std.testing.expectError(error.Inkling2ImageRows, plan(&prompt, &crossed, 0, 10, 6, &out));
++}
++
++test "the offer prepares the processor's pixels and names a picture by its bytes and grid" {
++    const a = std.testing.allocator;
++    const offer: Offer = .{ .io = std.testing.io, .limits = .{ .image_tokens = 64, .max_images = 2 } };
++    const png = @embedFile("fixtures/media_rgb.png"); // 41 x 43: a 2 x 2 grid of 40-pixel cells
++    const p = try offer.prepare(a, png, 64);
++    defer a.free(p.pixels);
++    try std.testing.expect(p.gh == 2 and p.gw == 2 and p.tokens == 4);
++    try std.testing.expectEqual(@as(usize, 4 * image.side * image.side * 3), p.pixels.len);
++    try std.testing.expectEqual(hashOf(png, 2, 2), p.hash);
++    try std.testing.expect(hashOf(png, 2, 2) != hashOf(png[0 .. png.len - 1], 2, 2) and hashOf(png, 2, 2) != hashOf(png, 1, 4));
++    try std.testing.expectError(error.ImageTooLarge, offer.prepare(a, png, 3));
++    try std.testing.expect(std.mem.indexOf(u8, Offer.explain(error.ImageTooLarge).?, "--vision-image-tokens") != null);
++}
+diff --git a/zig/src/families/inkling2/pictures_test.zig b/zig/src/families/inkling2/pictures_test.zig
+new file mode 100644
+index 000000000..67c3cc22f
+--- /dev/null
++++ b/zig/src/families/inkling2/pictures_test.zig
+@@ -0,0 +1,42 @@
++//! Mini's pictures through the real prompt cache: a kept state never answers a prompt with another picture.
++const std = @import("std");
++const api = @import("engine_api");
++const pictures = @import("pictures.zig");
++const image = @import("image.zig");
++
++const Snaps = struct {
++    var state: u8 = 0;
++    fn bytes(_: *anyopaque, at: u32) u64 {
++        return 64 + @as(u64, at);
++    }
++    fn save(_: *anyopaque, _: ?*anyopaque, _: u32) anyerror!api.prompt_cache.Saved {
++        return &state;
++    }
++    fn restore(_: *anyopaque, _: ?*anyopaque, _: api.prompt_cache.Saved) anyerror!void {}
++    fn drop(_: *anyopaque, _: api.prompt_cache.Saved) void {}
++};
++
++test "two pictures of one size under the same text keep separate states; the text before them is shared" {
++    const a = std.testing.allocator;
++    var store = api.prompt_cache.Store.init(a, .{ .ptr = &Snaps.state, .vtable = &.{ .bytes = Snaps.bytes, .save = Snaps.save, .restore = Snaps.restore, .drop = Snaps.drop } }, .{ .min_gap = 1, .min_prompt = 0 }, 1 << 20);
++    defer store.deinit();
++    const t = image.image_token;
++    const prompt = [_]u32{ 5, 6, t, t, t, t, 7, 8 }; // identical ids: the placeholders do not name the picture
++    const png = @embedFile("fixtures/media_rgb.png");
++    const px: [4 * image.side * image.side * 3]f32 = @splat(0);
++    const first: pictures.Image = .{ .pixels = &px, .gh = 2, .gw = 2, .at = 2, .tokens = 4, .hash = pictures.hashOf(png, 2, 2) };
++    var second = first;
++    second.hash = pictures.hashOf(png[0 .. png.len - 1], 2, 2);
++    try std.testing.expect(first.hash != second.hash);
++    try std.testing.expect(store.keepBornImages(&prompt, prompt.len, 2, null, &.{}, &.{}, &.{first}));
++    try std.testing.expect(store.keepBornImages(&prompt, prompt.len, 7, null, &.{}, &.{}, &.{first}));
++    const other = try store.lookupUserImages(a, &prompt, prompt.len, 0, 0, 0, &.{}, &.{}, &.{}, &.{second});
++    try std.testing.expectEqual(@as(u32, 2), other.entry.?.at); // only the text ahead of the picture resumes
++    store.release(other.entry.?);
++    const same = try store.lookupUserImages(a, &prompt, prompt.len, 0, 0, 0, &.{}, &.{}, &.{}, &.{first});
++    try std.testing.expectEqual(@as(u32, 7), same.entry.?.at);
++    store.release(same.entry.?);
++    const text = try store.lookupUserImages(a, &prompt, prompt.len, 0, 0, 0, &.{}, &.{}, &.{}, &.{});
++    try std.testing.expectEqual(@as(u32, 2), text.entry.?.at); // nor does a picture's state answer the same ids as text
++    store.release(text.entry.?);
++}
+diff --git a/zig/src/families/inkling2/vision.zig b/zig/src/families/inkling2/vision.zig
+index fb728a0ce..c618a9324 100644
+--- a/zig/src/families/inkling2/vision.zig
++++ b/zig/src/families/inkling2/vision.zig
+@@ -132,6 +132,7 @@ pub const Tower = struct {
+     /// The tower from the checkpoint at `dir` (its model.visual.* tensors, bf16 as released), scratch for `max_tokens`.
+     pub fn load(gpa: std.mem.Allocator, io: std.Io, d: *const cuda.Driver, dir: []const u8, v: config.Vision, max_tokens: u32) !*Tower {
+         if (max_tokens == 0) return error.ImageTokens;
++        if (!admits(v)) return error.UnsupportedVisionTower;
+         const t = try gpa.create(Tower);
+         errdefer gpa.destroy(t);
+         var k = try Kernels.load(d);
+@@ -292,6 +293,12 @@ pub const Tower = struct {
+     }
+ };
+ 
++/// The tower's fixed geometry (Small's and Mini's): only its projector and decoder widths come from the config.
++pub fn admits(v: config.Vision) bool {
++    return v.hidden == width and v.layers == depth and v.heads == heads and v.patch == image.patch and
++        v.merge == image.merge and v.grid == image.grid and v.mlp_ratio * width == mlp_inter;
++}
++
+ /// A picture encode takes: pixels that fill its grid, and no more tokens than the tower's scratch covers.
+ fn admit(p: image.Prepared, max_tokens: u32) !void {
+     const T: usize = p.tokens();
+@@ -415,3 +422,19 @@ test "a tower with scratch for no image tokens is refused before any device work
+     const got = Tower.load(std.testing.allocator, std.testing.io, undefined, "", testVision(4608), 0);
+     try std.testing.expectError(error.ImageTokens, got);
+ }
++
++test "Mini's config gives the tower its fixed geometry and 2304-wide rows; another tower is refused before any load" {
++    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
++    defer arena.deinit();
++    var why: config.Why = .{};
++    const c = try config.parse(arena.allocator(), @import("config_test.zig").mini, &why);
++    try std.testing.expect(admits(c.vision));
++    try std.testing.expectEqual(@as(u32, 2304), c.vision.text_hidden);
++    try std.testing.expectEqual(@as(u32, 4096), c.vision.proj_hidden);
++    const b = copyBytes(image_rows.cut(.{ .at = 10, .n = 4, .row = 0 }, 8, 12).?, 8, c.vision.text_hidden);
++    try std.testing.expectEqual([3]u64{ 2 * 2304 * 2, 0, 2 * 2304 * 2 }, b);
++    var other = c.vision;
++    other.layers = 24;
++    try std.testing.expect(!admits(other));
++    try std.testing.expectError(error.UnsupportedVisionTower, Tower.load(std.testing.allocator, std.testing.io, undefined, "", other, 16));
++}
+-- 
+2.56.0
+

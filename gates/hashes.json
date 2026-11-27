@@ -1,0 +1,117 @@
+{
+ "schema": 1,
+ "tokens": 256,
+ "greedy_seed": 1234,
+ "seeds": [
+  1234,
+  1235,
+  1236,
+  1237,
+  1238
+ ],
+ "sampled": {
+  "temperature": 0.7,
+  "top_k": 20,
+  "top_p": 0.95
+ },
+ "prompts": {
+  "fibonacci-raw": {
+   "kind": "completion",
+   "prompt": "Write a short Python function that computes the Fibonacci sequence and explain it."
+  },
+  "gpu-chat-no-think": {
+   "kind": "chat",
+   "prompt": "Explain how matrix multiplication uses a GPU in plain English, then give a small numerical example."
+  }
+ },
+ "expected": {
+  "mac": {
+   "fibonacci-raw": {
+    "greedy": "6667e139c86e095190dde6b55a2f08bb49dad0025c22f5919cc7451bc83de8a3",
+    "sampled": [
+     "435fab8be832a2042ff29815d136bb86aac2aef591e92e477e79591862398972",
+     "6ed10180cb50f5aba834e01cbccc4880969f2875489e7292ab3505a3f00f9129",
+     "85f74dcf446df2f6bcd1773d49b01938f2853bac2a14f3023b2a5c960aec9b15",
+     "e6e4a80aff0f88fe7509f71ad0429de707bdbec9e304ed9a54646b62f3a1d68e",
+     "78a7f3452e778006d41e7035a48b72c2a0871bdf106682568ac1908a21a0b416"
+    ]
+   },
+   "gpu-chat-no-think": {
+    "greedy": "ea5692a0e8dc5d4b4eede55ea00af9ef50c98885e8b472e0ead38df4d64ef131",
+    "sampled": [
+     "4ff6a554abd11eba99dabd45bd505027be2923875169505bab1031972b2b8666",
+     "c650f01b9c85cbb9126210a9962c2e2b62c3d25f70a10545fa77d89428c4a9fe",
+     "155c1910713f09fe744acd0ab094c0884e7508cff7b442d7d0673403e5d8368b",
+     "061a50c53871c9291a4c8509ac2473e9e22830e706ed7569f0990fa5c33f5007",
+     "68d9f7b955b26feb7275478b7fc615275faa0958262180e89152e9d93e952ffd"
+    ]
+   }
+  },
+  "spark": {
+   "fibonacci-raw": {
+    "greedy": "6667e139c86e095190dde6b55a2f08bb49dad0025c22f5919cc7451bc83de8a3",
+    "sampled": [
+     "db989910e0c7d0857debe746d0bbed79777f636f08c57c736124771b7533e663",
+     "ff43e86b74f2aebf3b4cdddc53958607bb0dc887ce1bac45b1a58931aa2cbb54",
+     "6234aa7f4db183aa99f818fd279be4c23fcb7bacb1a9cf50ca655987f3546d19",
+     "0c5ec536273d4b65bc8bcd02c16d32f90bb7e34d013089a7249459a8a750b9f3",
+     "af3b1585628655b51a38a371c046be4716d045d390ff00031ef4536ea2807b3c"
+    ]
+   },
+   "gpu-chat-no-think": {
+    "greedy": "fb60f1af4880f3d9dcc8ded7aa540ea2b57619eb52d5f5f0e65f2ae054bc602b",
+    "sampled": [
+     "41372593f24909299773a6c965754cfb7f58ccd60c9cea06beca935bcef05cad",
+     "23e42a28a055aece8fe715cc28888cb313a5ff216c3f5281de1960c3fb902c02",
+     "8cad75dc476fbf0b0581c3c6f217ba827e824debfd39bd59c524eed1a23308ec",
+     "a4450774ec63f28c6a23fb06811cc3cf01827c9ca342ec6ebb8a93c87016fd08",
+     "0c947f871937286fcc081864beef852b5f0a49757989e7a800fd90c2ce807d43"
+    ]
+   }
+  },
+  "spark-lane": {
+   "fibonacci-raw": {
+    "greedy": "6667e139c86e095190dde6b55a2f08bb49dad0025c22f5919cc7451bc83de8a3",
+    "sampled": [
+     "db989910e0c7d0857debe746d0bbed79777f636f08c57c736124771b7533e663",
+     "ff43e86b74f2aebf3b4cdddc53958607bb0dc887ce1bac45b1a58931aa2cbb54",
+     "6234aa7f4db183aa99f818fd279be4c23fcb7bacb1a9cf50ca655987f3546d19",
+     "0c5ec536273d4b65bc8bcd02c16d32f90bb7e34d013089a7249459a8a750b9f3",
+     "af3b1585628655b51a38a371c046be4716d045d390ff00031ef4536ea2807b3c"
+    ]
+   },
+   "gpu-chat-no-think": {
+    "greedy": "fb60f1af4880f3d9dcc8ded7aa540ea2b57619eb52d5f5f0e65f2ae054bc602b",
+    "sampled": [
+     "41372593f24909299773a6c965754cfb7f58ccd60c9cea06beca935bcef05cad",
+     "23e42a28a055aece8fe715cc28888cb313a5ff216c3f5281de1960c3fb902c02",
+     "8cad75dc476fbf0b0581c3c6f217ba827e824debfd39bd59c524eed1a23308ec",
+     "a4450774ec63f28c6a23fb06811cc3cf01827c9ca342ec6ebb8a93c87016fd08",
+     "0c947f871937286fcc081864beef852b5f0a49757989e7a800fd90c2ce807d43"
+    ]
+   }
+  },
+  "spark-plain": {
+   "fibonacci-raw": {
+    "greedy": "6667e139c86e095190dde6b55a2f08bb49dad0025c22f5919cc7451bc83de8a3",
+    "sampled": [
+     "db989910e0c7d0857debe746d0bbed79777f636f08c57c736124771b7533e663",
+     "ff43e86b74f2aebf3b4cdddc53958607bb0dc887ce1bac45b1a58931aa2cbb54",
+     "6234aa7f4db183aa99f818fd279be4c23fcb7bacb1a9cf50ca655987f3546d19",
+     "0c5ec536273d4b65bc8bcd02c16d32f90bb7e34d013089a7249459a8a750b9f3",
+     "af3b1585628655b51a38a371c046be4716d045d390ff00031ef4536ea2807b3c"
+    ]
+   },
+   "gpu-chat-no-think": {
+    "greedy": "fb60f1af4880f3d9dcc8ded7aa540ea2b57619eb52d5f5f0e65f2ae054bc602b",
+    "sampled": [
+     "41372593f24909299773a6c965754cfb7f58ccd60c9cea06beca935bcef05cad",
+     "23e42a28a055aece8fe715cc28888cb313a5ff216c3f5281de1960c3fb902c02",
+     "8cad75dc476fbf0b0581c3c6f217ba827e824debfd39bd59c524eed1a23308ec",
+     "a4450774ec63f28c6a23fb06811cc3cf01827c9ca342ec6ebb8a93c87016fd08",
+     "0c947f871937286fcc081864beef852b5f0a49757989e7a800fd90c2ce807d43"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,286 @@
+From 9d27ad9f4483164e535f0d2c1f5146d295839c39 Mon Sep 17 00:00:00 2001
+From: Jay Leaton <58495321+jayleaton@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 08:23:42 +0700
+Subject: [PATCH 26/26] inkling2 cuda: serve Mini's images under --vision
+
+The one-GPU Mini engine no longer refuses --vision when the checkpoint
+holds model.visual.*: open loads vision.Tower with the config's widths,
+sized for --vision-image-tokens, beside one rows buffer, and offers the
+server pictures.Offer. Each prompt chunk encodes the pictures it
+crosses and splices their rows over the placeholders after the normed
+embedding, as Metal's Mini and #5059's forward do; the DSpark taps read
+those rows, and drafts stay on since verification keeps them exact.
+Kept and disk states keep the core's image identity checks.
+A checkpoint without a tower is still refused, now in words that say so.
+---
+ zig/src/families/inkling2/cuda_native.zig  | 64 ++++++++++++++++++++--
+ zig/src/families/inkling2/loop_backend.zig | 25 ++++++++-
+ zig/src/families/inkling2/loop_engine.zig  |  3 +-
+ zig/src/families/inkling2/loop_round.zig   |  9 ++-
+ 4 files changed, 91 insertions(+), 10 deletions(-)
+
+diff --git a/zig/src/families/inkling2/cuda_native.zig b/zig/src/families/inkling2/cuda_native.zig
+index cad8590f5..99eb68599 100644
+--- a/zig/src/families/inkling2/cuda_native.zig
++++ b/zig/src/families/inkling2/cuda_native.zig
+@@ -1,4 +1,4 @@
+-//! Inkling 2 Mini's complete one-rank, text-only CUDA engine and checkpoint/snapshot admission.
++//! Inkling 2 Mini's complete one-rank CUDA engine (text, and images under --vision) and checkpoint/snapshot admission.
+ const std = @import("std");
+ const cuda = @import("cuda");
+ const lanes = @import("lanes");
+@@ -10,6 +10,8 @@ const engine = @import("loop_engine.zig");
+ const backend = @import("loop_backend.zig");
+ const dspark = @import("dspark.zig");
+ const cuda_dspark = @import("cuda_dspark.zig");
++const vision = @import("vision.zig");
++const pictures = @import("pictures.zig");
+ 
+ pub const model_type = "inkling2_loop";
+ pub const formats: []const []const u8 = &.{"modelopt-mixed"};
+@@ -47,6 +49,7 @@ pub const Owned = struct {
+     weights: @import("loop_weights.zig").Weights,
+     model: engine.Model,
+     backend: backend.Backend,
++    offer: ?pictures.Offer = null, // the server's image offer under --vision
+ };
+ 
+ pub const Loaded = struct {
+@@ -59,6 +62,7 @@ pub const Loaded = struct {
+     deinit: *const fn (*anyopaque) void,
+     reserve: *const fn (*anyopaque, u32) anyerror!void = reserve,
+     target: *Owned,
++    vision: ?*pictures.Offer = null,
+ };
+ 
+ fn own(ptr: *anyopaque) *Owned {
+@@ -91,7 +95,6 @@ pub fn fits(p: *anyopaque, prompt: u32, max_tokens: u32) bool {
+ pub fn open(gpa: std.mem.Allocator, io: std.Io, ctx: *const cuda.Context, dir: []const u8, kernels: ?[]const u8, o: Options) !Loaded {
+     if (kernels != null) return error.Inkling2CapturedKernels;
+     if (o.segments != 1 or o.tp != 1 or o.rank != 0) return error.Inkling2LoopOneRankOnly;
+-    if (o.vision != null) return error.Inkling2LoopTextOnly;
+     const path = try std.fs.path.join(gpa, &.{ dir, "config.json" });
+     defer gpa.free(path);
+     const bytes = try std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(1 << 20));
+@@ -105,7 +108,8 @@ pub fn open(gpa: std.mem.Allocator, io: std.Io, ctx: *const cuda.Context, dir: [
+     if (o.context == 0 or o.context > c.text.max_context or o.context > std.math.maxInt(u32)) return error.BadLoopCache;
+     var ck = try core.Checkpoint.openModel(gpa, io, dir);
+     defer ck.close();
+-    try ck.skip("model.visual."); // The checkpoint carries Small's tower; text-only Mini never loads or executes it.
++    const images = try admitVision(o.vision != null, hasTower(&ck), &c);
++    try ck.skip("model.visual."); // the tower loads from its own view of the shards (vision.Tower.load)
+     var precisions: [config.max_layers]plan_.Precision = undefined;
+     @memset(&precisions, .nvfp4);
+     var header_arena = std.heap.ArenaAllocator.init(gpa);
+@@ -126,14 +130,40 @@ pub fn open(gpa: std.mem.Allocator, io: std.Io, ctx: *const cuda.Context, dir: [
+     errdefer m.deinit();
+     var be = try backend.Backend.init(gpa, ctx.d, &m, &k, stream);
+     errdefer be.deinit();
++    if (images) be.images = try loadImages(gpa, io, ctx.d, dir, &c, o.vision.?);
+     const out = try gpa.create(Owned);
+     errdefer gpa.destroy(out);
+     out.* = .{ .gpa = gpa, .dir = try gpa.dupe(u8, dir), .admission = .{ .context = @intCast(o.context) }, .kernels = k, .stream = stream, .weights = w, .model = m, .backend = be };
++    if (o.vision) |v| out.offer = .{ .io = io, .limits = .{ .image_tokens = v.image_tokens, .max_images = v.max_images } };
+     // The value copies above own pointers to their old stack homes; retarget the live model/backend now.
+     out.model.w = &out.weights;
+     out.backend.m = &out.model;
+     out.backend.k = &out.kernels;
+-    return .{ .backend = out.backend.backend(), .facts = out.backend.facts(), .rows = window_rows, .stream_bytes = backend.streamBytes(&out.model), .ctx = out, .deinit = release, .target = out };
++    return .{ .backend = out.backend.backend(), .facts = out.backend.facts(), .rows = window_rows, .stream_bytes = backend.streamBytes(&out.model), .ctx = out, .deinit = release, .target = out, .vision = if (out.offer) |*x| x else null };
++}
++
++/// Whether the checkpoint holds the image tower's tensors.
++fn hasTower(ck: *const core.Checkpoint) bool {
++    for (ck.files.items) |f| for (f.names.keys()) |name| if (std.mem.startsWith(u8, name, vision.prefixes[0])) return true;
++    return false;
++}
++
++/// --vision's admission: true to load the tower; refused for a checkpoint without one or a tower the engine cannot run.
++pub fn admitVision(want: bool, tower: bool, c: *const config.Config) !bool {
++    if (!want) return false;
++    if (!tower) return error.Inkling2LoopTextOnly;
++    if (!vision.admits(c.vision) or c.image_token != @import("image.zig").image_token) return error.UnsupportedVisionTower;
++    return true;
++}
++
++/// The tower, sized for a request's image tokens, and the rows a prompt chunk's pictures encode into.
++fn loadImages(gpa: std.mem.Allocator, io: std.Io, d: *const cuda.Driver, dir: []const u8, c: *const config.Config, v: VisionOptions) !backend.Images {
++    if (v.image_tokens == 0 or v.max_images == 0) return error.ImageTokens;
++    const tower = try vision.Tower.load(gpa, io, d, dir, c.vision, v.image_tokens);
++    errdefer tower.deinit();
++    var rows = try cuda.DeviceBuffer.alloc(d, @as(usize, v.image_tokens) * c.vision.text_hidden * 2);
++    errdefer rows.free();
++    return .{ .tower = tower, .rows = rows, .cap = v.image_tokens, .spans = try gpa.alloc(pictures.Span, v.max_images) };
+ }
+ 
+ pub const OpenedDrafter = struct {
+@@ -187,7 +217,9 @@ pub fn snap_drop(ptr: *anyopaque, saved: *anyopaque) void {
+ pub fn explain(_: ?*anyopaque, err: anyerror) ?[]const u8 {
+     return switch (err) {
+         error.Inkling2LoopOneRankOnly => "Inkling 2 Mini runs at one CUDA rank with one segment; TP and multi-segment modes are refused",
+-        error.Inkling2LoopTextOnly => "Inkling 2 Mini is text-only on CUDA: images and --vision are refused",
++        error.Inkling2LoopTextOnly => "this Inkling 2 Mini checkpoint holds no image tower (model.visual.*): serve it without --vision",
++        error.UnsupportedVisionTower => "the checkpoint's vision_config or image token is not the tower Inkling 2 Mini runs on CUDA",
++        error.ImageTokens => "--vision needs at least one image and one image token a request",
+         error.UnsupportedInkling2Taps => "the DSpark checkpoint needs Mini's four visit taps in checkpoint order",
+         error.Inkling2CapturedKernels => "Inkling 2 Mini runs the engine's own kernels: unset TENSORFOLD_CUDA_KERNELS",
+         error.Inkling2TooManyStreams => "Inkling 2 Mini on CUDA holds at most 16 streams: lower --parallel",
+@@ -200,7 +232,7 @@ test "Mini native registration and refusal wording are explicit" {
+     try std.testing.expectEqualStrings("inkling2_loop", model_type);
+     try std.testing.expect(max_segments == 1 and prompt_rows == 2048 and window_rows == 16);
+     try std.testing.expectEqual(16, engine.max_slots); // the stream cap explain() names
+-    for ([_]anyerror{ error.Inkling2LoopOneRankOnly, error.Inkling2LoopTextOnly, error.Inkling2CapturedKernels, error.Inkling2TooManyStreams }) |err| {
++    for ([_]anyerror{ error.Inkling2LoopOneRankOnly, error.Inkling2LoopTextOnly, error.UnsupportedVisionTower, error.Inkling2CapturedKernels, error.Inkling2TooManyStreams }) |err| {
+         try std.testing.expect(explain(null, err) != null);
+     }
+ }
+@@ -270,3 +302,23 @@ test "the forward refuses a token id at the vocabulary before any launch" {
+     const bad = [_]u32{ 1, w.c.text.vocab };
+     try std.testing.expectError(error.InvalidToken, m.forward(undefined, undefined, &bad, 0, 0, 1, false));
+ }
++
++test "--vision loads Mini's tower when the checkpoint holds one, and stays refused without one" {
++    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
++    defer arena.deinit();
++    var why: config.Why = .{};
++    var c = try config.parse(arena.allocator(), @import("config_test.zig").mini, &why);
++    try std.testing.expect(try admitVision(true, true, &c));
++    try std.testing.expect(!try admitVision(false, true, &c) and !try admitVision(false, false, &c));
++    try std.testing.expectError(error.Inkling2LoopTextOnly, admitVision(true, false, &c));
++    try std.testing.expect(std.mem.indexOf(u8, explain(null, error.Inkling2LoopTextOnly).?, "--vision") != null);
++    c.image_token += 1;
++    try std.testing.expectError(error.UnsupportedVisionTower, admitVision(true, true, &c));
++}
++
++test "the server's image offer is Mini's: its placeholder token, the template's image part, the request limits" {
++    const offer: pictures.Offer = .{ .io = std.testing.io, .limits = .{ .image_tokens = 64, .max_images = 2 } };
++    try std.testing.expectEqual(@as(u32, 200054), offer.marks.image);
++    try std.testing.expectEqualSlices(u32, &.{200054}, &offer.mark_ids);
++    try std.testing.expect(@FieldType(Loaded, "vision") == ?*pictures.Offer);
++}
+diff --git a/zig/src/families/inkling2/loop_backend.zig b/zig/src/families/inkling2/loop_backend.zig
+index def9659b9..fed6001b1 100644
+--- a/zig/src/families/inkling2/loop_backend.zig
++++ b/zig/src/families/inkling2/loop_backend.zig
+@@ -5,6 +5,8 @@ const lanes = @import("lanes");
+ const engine = @import("loop_engine.zig");
+ const ops = @import("ops.zig");
+ const dspark = @import("dspark.zig");
++const vision = @import("vision.zig");
++const pictures = @import("pictures.zig");
+ 
+ const Model = engine.Model;
+ const Kernels = engine.Kernels;
+@@ -37,6 +39,9 @@ pub fn streamBytes(m: *const Model) u64 {
+     return slot[0] + slot[1] + slot[2] + slot[3] + lane[0] + lane[1];
+ }
+ 
++/// The tower behind image prompts: a chunk's pictures encode into `rows` (bf16 [cap][hidden]) before its forward.
++pub const Images = struct { tower: *vision.Tower, rows: cuda.DeviceBuffer, cap: u32, spans: []pictures.Span };
++
+ pub const Backend = struct {
+     gpa: std.mem.Allocator,
+     d: *const cuda.Driver,
+@@ -51,6 +56,7 @@ pub const Backend = struct {
+     slot: [engine.max_slots][2]cuda.DeviceBuffer = undefined, // each slot's last prompt logits and sampling rule
+     next: u64 = 0,
+     held: usize = 0, // slots with buffers
++    images: ?Images = null, // --vision's tower and its rows, owned here
+ 
+     const be = lanes.backend;
+ 
+@@ -88,6 +94,11 @@ pub const Backend = struct {
+ 
+     pub fn deinit(b: *Backend) void {
+         for (&b.lanes_) |*x| if (x.*) |*l| l.rows.deinit(b.gpa);
++        if (b.images) |*im| {
++            im.rows.free();
++            b.gpa.free(im.spans);
++            im.tower.deinit();
++        }
+         for (b.slot[0..b.held]) |*pair| for (pair) |*x| x.free();
+         b.meta.free();
+         b.logits16.free();
+@@ -224,7 +235,8 @@ pub const Backend = struct {
+             if (mark > at and mark < end) end = mark;
+         }
+         const done = end == prompt.len;
+-        try b.m.forward(b.k, b.s, prompt[at..end], at, end - at - 1, @intFromBool(done), false);
++        const chain: Model.Chain = .{ .slot = b.m.slot, .p0 = at, .tokens = prompt[at..end], .images = try b.encode(s, at, end) };
++        try b.m.forwardChains(b.k, b.s, &.{chain}, end - at - 1, @intFromBool(done), false);
+         l.base = at;
+         l.tap_rows = end - at;
+         l.tap_row0 = 0;
+@@ -237,6 +249,17 @@ pub const Backend = struct {
+         return done;
+     }
+ 
++    /// The pictures prompt rows [lo, hi) cross, encoded into the image rows; null for a text chunk.
++    fn encode(b: *Backend, s: *const lanes.Stream, lo: usize, hi: usize) !?Model.Splice {
++        if (s.images.len == 0) return null;
++        const im = &(b.images orelse return error.Inkling2LoopTextOnly);
++        const list = try pictures.plan(s.prompt(), s.images, lo, hi, im.cap, im.spans);
++        if (list.len == 0) return null;
++        const row_bytes: u64 = @as(u64, b.m.w.c.text.hidden) * 2;
++        for (list) |sp| try im.tower.encode(b.s, pictures.prepared(s.images[sp.image]), im.rows.ptr + sp.row * row_bytes);
++        return .{ .rows = im.rows.ptr, .spans = list };
++    }
++
+     fn handle(b: *Backend) usize {
+         const h = b.next;
+         b.next += 1;
+diff --git a/zig/src/families/inkling2/loop_engine.zig b/zig/src/families/inkling2/loop_engine.zig
+index 836c0dc9b..86c7e2216 100644
+--- a/zig/src/families/inkling2/loop_engine.zig
++++ b/zig/src/families/inkling2/loop_engine.zig
+@@ -1,4 +1,4 @@
+-//! One-rank, text-only Inkling 2 Mini: the complete 48-visit CUDA forward.
++//! One-rank Inkling 2 Mini: the complete 48-visit CUDA forward.
+ const std = @import("std");
+ const cuda = @import("cuda");
+ const config = @import("config.zig");
+@@ -365,6 +365,7 @@ pub const Model = struct {
+     }
+ 
+     pub const Chain = round.Chain;
++    pub const Splice = round.Splice;
+     pub const forwardChains = round.forward;
+ 
+     pub const Saved = struct {
+diff --git a/zig/src/families/inkling2/loop_round.zig b/zig/src/families/inkling2/loop_round.zig
+index f4ed5b1af..51edbe436 100644
+--- a/zig/src/families/inkling2/loop_round.zig
++++ b/zig/src/families/inkling2/loop_round.zig
+@@ -8,6 +8,7 @@ const modelopt = @import("modelopt.zig");
+ const loop_math = @import("loop_math_cuda.zig");
+ const engine = @import("loop_engine.zig");
+ const dspark = @import("dspark.zig");
++const vision = @import("vision.zig");
+ 
+ const Model = engine.Model;
+ const Kernels = engine.Kernels;
+@@ -15,8 +16,11 @@ const prompt_rows = engine.prompt_rows;
+ const window_rows = engine.window_rows;
+ const max_slots = engine.max_slots;
+ 
+-/// One stream's rows in a shared forward: its slot, the position of its first row, its tokens.
+-pub const Chain = struct { slot: usize, p0: usize, tokens: []const u32 };
++/// Encoded picture rows (bf16 [rows][hidden] at `rows`) and the prompt positions each span of them replaces.
++pub const Splice = struct { rows: u64, spans: []const vision.Span };
++
++/// One stream's rows in a shared forward: its slot, the position of its first row, its tokens, its picture rows.
++pub const Chain = struct { slot: usize, p0: usize, tokens: []const u32, images: ?Splice = null };
+ 
+ const max_tiles = 128;
+ 
+@@ -77,6 +81,7 @@ pub fn forward(m: *Model, k: *const Kernels, s: cuda.Stream, chains: []const Cha
+     }
+ 
+     try ops.embed(&k.glue, s, m.s.ids, rows, m.w.embed, m.w.embed_norm, m.s.partial_a, h, c.eps);
++    for (chains, ps) |ch, p| if (ch.images) |im| try vision.splice(m.d, s, @intCast(h), im.rows, im.spans, p.p0, p.p0 + p.n, m.s.partial_a + p.row0 * h * 2);
+     var partial = m.s.partial_a;
+     var next = m.s.partial_b;
+     var n_blocks: usize = 0;
+-- 
+2.56.0
+

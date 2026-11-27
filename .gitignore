@@ -1,0 +1,8 @@
+# what the kit makes here: engine records, kept conversation states
+.recipe/
+# engine checkouts and weights: built or downloaded locally, never committed
+engine*/
+*.safetensors
+# private names for recipe publish-check
+.check-public.local
+.DS_Store

@@ -1,0 +1,114 @@
+From 71577ce56886ba67f5fb0d9af311705329bfda91 Mon Sep 17 00:00:00 2001
+From: Jay Leaton <58495321+jayleaton@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 21:01:19 +0700
+Subject: [PATCH 07/26] server: an Inkling 2 call to an undeclared function
+ goes out as a call, as vLLM returns it
+
+A whole call block whose name is a plain function name (1-64 of
+[A-Za-z0-9_-]) and whose arguments are a JSON object goes out as a
+tool call even when no offered tool has that name, so the client can
+answer that it has no such tool. With no tools offered it is rejected
+as before.
+---
+ zig/src/server/inkling2_chat_test.zig  |  2 +-
+ zig/src/server/inkling2_reply.zig      |  9 ++++++++-
+ zig/src/server/inkling2_reply_test.zig | 22 ++++++++++++++++------
+ 3 files changed, 25 insertions(+), 8 deletions(-)
+
+diff --git a/zig/src/server/inkling2_chat_test.zig b/zig/src/server/inkling2_chat_test.zig
+index 80a5636b5..63c6f0be3 100644
+--- a/zig/src/server/inkling2_chat_test.zig
++++ b/zig/src/server/inkling2_chat_test.zig
+@@ -385,7 +385,7 @@ test "Inkling 2 reply: a refused call is counted for the client, whole and strea
+     var arena = std.heap.ArenaAllocator.init(t.allocator);
+     defer arena.deinit();
+     const a = arena.allocator();
+-    const raw = "<|message_model|>other<|content_invoke_tool_json|>{\"name\":\"other\",\"args\":{}}<|end_message|>";
++    const raw = "<|message_model|>other<|content_invoke_tool_json|>{\"name\":\"not offered\",\"args\":{}}<|end_message|>";
+     const tools = ",\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"lookup\",\"parameters\":{\"type\":\"object\"}}}]";
+     const reply = try encodeReply(a, raw);
+     const whole = try ask(a, "inkling2", reply, tools, false, 1);
+diff --git a/zig/src/server/inkling2_reply.zig b/zig/src/server/inkling2_reply.zig
+index a7960fa0e..ed17c0200 100644
+--- a/zig/src/server/inkling2_reply.zig
++++ b/zig/src/server/inkling2_reply.zig
+@@ -146,7 +146,7 @@ fn finishTool(a: Allocator, payload: []const u8, tools: []const Value, calls: *s
+             break;
+         }
+     }
+-    if (!offered) {
++    if (!offered and (tools.len == 0 or !functionName(name))) { // as vLLM: an undeclared function goes out as a call
+         rejected.* += 1;
+         return;
+     }
+@@ -161,6 +161,13 @@ fn finishTool(a: Allocator, payload: []const u8, tools: []const Value, calls: *s
+     try calls.append(a, .{ .object = call });
+ }
+ 
++/// 1 to 64 of `[A-Za-z0-9_-]`: a name OpenAI's API accepts for a function.
++fn functionName(text: []const u8) bool {
++    if (text.len == 0 or text.len > 64) return false;
++    for (text) |ch| if (!(std.ascii.isAlphanumeric(ch) or ch == '_' or ch == '-')) return false;
++    return true;
++}
++
+ /// The reply's raw text as its lossy decode reads it, controls spelled, and where each piece's exact bytes begin.
+ pub const RawText = struct {
+     text: std.ArrayList(u8) = .empty,
+diff --git a/zig/src/server/inkling2_reply_test.zig b/zig/src/server/inkling2_reply_test.zig
+index 4673d5957..12379639c 100644
+--- a/zig/src/server/inkling2_reply_test.zig
++++ b/zig/src/server/inkling2_reply_test.zig
+@@ -145,7 +145,7 @@ test "Inkling 2 parse: malformed JSON envelopes are rejected without leaking the
+     }
+ }
+ 
+-test "Inkling 2 parse: an unoffered name is rejected and earlier completed output survives a later bad call" {
++test "Inkling 2 parse: an undeclared function is a call, a name no function has is rejected, earlier output survives" {
+     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+     defer arena.deinit();
+     const a = arena.allocator();
+@@ -155,7 +155,17 @@ test "Inkling 2 parse: an unoffered name is rejected and earlier completed outpu
+         plain(30, "{\"name\":\"not-offered\",\"args\":{}}"),
+         end_message,
+     };
+-    const rejected = try parse(a, &unoffered, tools);
++    const undeclared = try parse(a, &unoffered, tools);
++    try std.testing.expect(!undeclared.rejected);
++    try expectCall(undeclared.calls, 0, "not-offered", "{}");
++    try std.testing.expect((try parse(a, &unoffered, &.{})).rejected);
++
++    const unnamed = [_]Piece{
++        content_tool_json,
++        plain(30, "{\"name\":\"not offered\",\"args\":{}}"),
++        end_message,
++    };
++    const rejected = try parse(a, &unnamed, tools);
+     try std.testing.expect(rejected.rejected);
+     try std.testing.expect(rejected.calls == null);
+     try std.testing.expectEqualStrings("", rejected.content);
+@@ -171,7 +181,7 @@ test "Inkling 2 parse: an unoffered name is rejected and earlier completed outpu
+         plain(33, "{\"name\":\"lookup\",\"args\":{\"x\":1}}"),
+         end_message,
+         content_tool_json,
+-        plain(34, "{\"name\":\"not-offered\",\"args\":{}}"),
++        plain(34, "{\"name\":\"not offered\",\"args\":{}}"),
+         end_message,
+     };
+     const got = try parse(a, &pieces, tools);
+@@ -418,9 +428,9 @@ test "Inkling 2 parse: every refused call is counted: unoffered, malformed and u
+     const a = arena.allocator();
+     const tools = try offeredTools(a, &.{"lookup"});
+     const pieces = [_]Piece{
+-        message_model, content_tool_json, plain(90, "{\"name\":\"other\",\"args\":{}}"),  end_message,
+-        message_model, content_tool_json, plain(91, "{\"name\":"),                        end_message,
+-        message_model, content_tool_json, plain(92, "{\"name\":\"lookup\",\"args\":{}}"), end_message,
++        message_model, content_tool_json, plain(90, "{\"name\":\"no such\",\"args\":{}}"), end_message,
++        message_model, content_tool_json, plain(91, "{\"name\":"),                         end_message,
++        message_model, content_tool_json, plain(92, "{\"name\":\"lookup\",\"args\":{}}"),  end_message,
+         message_model, content_tool_json, plain(93, "{\"name\":\"lookup\""),
+     };
+     const got = try parse(a, &pieces, tools);
+-- 
+2.56.0
+

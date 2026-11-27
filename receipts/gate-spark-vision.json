@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "kind": "gate",
+ "testkit": "0.4.1",
+ "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+ "dev": false,
+ "recipe": "inkling-2-mini",
+ "hardware": "gb10x1",
+ "engine": {
+  "name": "cuda",
+  "rev": "eff4e5b7545477750df78916a0fc07eb4a69bf1e",
+  "tree": "f10722dbfe081ee682d17de7e8f0faae4d5f8965",
+  "series": 26
+ },
+ "target": "spark",
+ "written": "2026-11-27T05:13:55Z",
+ "mock": false,
+ "results": [
+  {
+   "gate": "conformance",
+   "passed": true,
+   "line": "5 passed of drafted, repeat, concurrent, refusals, cancel; 5/5 plants red; resumed, evict not run (no fresh URL)",
+   "skipped": false,
+   "seconds": 562.2093604069669
+  },
+  {
+   "gate": "hashes",
+   "passed": true,
+   "line": "12/12 equal; red with every seed moved",
+   "skipped": false,
+   "seconds": 197.42984285089187
+  },
+  {
+   "gate": "nondeterminism",
+   "passed": true,
+   "line": "16 copies of fibonacci-raw (up to 16 open at once); one output a mode",
+   "skipped": false,
+   "seconds": 96.21656689792871
+  },
+  {
+   "gate": "canary",
+   "passed": true,
+   "line": "3/3 probes",
+   "skipped": false,
+   "seconds": 6.451317684957758
+  },
+  {
+   "gate": "mmlu",
+   "passed": true,
+   "line": "needs --mmlu",
+   "skipped": true,
+   "seconds": 0.0
+  },
+  {
+   "gate": "tools",
+   "passed": true,
+   "line": "2/2 chains",
+   "skipped": false,
+   "seconds": 15.399767682189122
+  }
+ ]
+}
