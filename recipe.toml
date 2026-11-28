@@ -43,7 +43,7 @@ outputs = ["zig-out/native/lib/libtfgrammar.dylib"]
 [engine.cuda]
 repo = "https://github.com/ashhart/TensorFold.git"
 rev = "eff4e5b7545477750df78916a0fc07eb4a69bf1e"
-tree = "f10722dbfe081ee682d17de7e8f0faae4d5f8965"
+tree = "8c8d2caf4afe06109f26a1876cef8a8668935b0e"
 series = ["patches/cuda"]
 
 # vars are defaults the environment overrides (NVCC=... recipe prepare).
@@ -96,14 +96,14 @@ flags = { no-update-check = true, max-tokens = 32768, thinking = true, temperatu
 
 # One DGX Spark: 2 chats at 131,072 tokens, kept conversation states on the NVMe under the recipe's .recipe/ folder,
 # DSpark (patches/cuda 0010-0016) drafting from the checkpoint's mtp.safetensors, images (0017-0026), and the compute
-# lane (0003-0006): code_interpreter calls run in a sandbox inside the reply.
+# lane (0003-0006) with its fixes (0027-0030): code_interpreter calls run in a sandbox inside the reply.
 [profile.spark]
 engine = "cuda"
 topology = {}
 context = 131072
 parallel = 2
 flags = { no-update-check = true, max-tokens = 32768, thinking = true, temperature = "1.0", top-p = "1.0", top-k = 0, prompt-cache-disk = ".recipe/sessions", drafter = "{model}", vision = true }
-settings = { TF_INKLING2_COMPUTE_LANE = "1" }
+settings = { TF_INKLING2_COMPUTE_LANE = "1", TF_INKLING2_COMPUTE_LANE_BLAS_THREADS = "1", TF_INKLING2_COMPUTE_LANE_CALL_ERRORS = "1", TF_INKLING2_COMPUTE_LANE_STATE = "1", TF_INKLING2_COMPUTE_LANE_MAX_CALLS = "16" }
 
 # spark without its drafter, the base recipe bench spark-plain spark measures DSpark against.
 [profile.spark-plain]
@@ -117,3 +117,35 @@ reason = "code_interpreter calls run in a Landlock and seccomp sandbox inside th
 doc = "README.md#switches"
 hardware = ["gb10x1"]
 receipt = "receipts/bench-spark-lane.json"
+
+[[switch]]
+name = "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS"
+kind = "product"
+reason = "a lane job's numpy starts its BLAS with one thread, so the import fits the sandbox's 1 GiB; Q2 with no deadline on one GB10: numpy import failures 20 to 0, equal token hashes elsewhere"
+doc = "README.md#switches"
+hardware = ["gb10x1"]
+receipt = "receipts/q2-spark-lane-fixes.json"
+
+[[switch]]
+name = "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS"
+kind = "product"
+reason = "a lane call whose JSON is broken gets a tool error, where the reply ended without an answer; equal token hashes until it triggers"
+doc = "README.md#switches"
+hardware = ["gb10x1"]
+receipt = "receipts/q2-spark-lane-fixes.json"
+
+[[switch]]
+name = "TF_INKLING2_COMPUTE_LANE_STATE"
+kind = "product"
+reason = "a lane call sees what the reply's earlier clean calls defined; Q2 with no deadline on one GB10: NameError calls 61 to 5, accuracy 110 to 114 of 120 with the other fixes"
+doc = "README.md#switches"
+hardware = ["gb10x1"]
+receipt = "receipts/q2-spark-lane-fixes.json"
+
+[[switch]]
+name = "TF_INKLING2_COMPUTE_LANE_MAX_CALLS"
+kind = "product"
+reason = "16 calls a reply in place of 8; Q2 with no deadline on one GB10: calls refused at the cap 21 to 10, equal token hashes in replies under 8 calls"
+doc = "README.md#switches"
+hardware = ["gb10x1"]
+receipt = "receipts/q2-spark-lane-fixes.json"

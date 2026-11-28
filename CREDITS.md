@@ -59,6 +59,7 @@ None of its patches or scripts are carried here, because upstream main does not 
   image-rows module, from [#5059](https://github.com/ashhart/TensorFold/pull/5059) (open upstream); 0018 keeps only its image refusal tests.
 - `cuda` 0025-0026: Jay Leaton, images on main's one-GPU Mini engine: the tower at Mini's widths, spliced into each prompt chunk as Metal's
   Mini does.
+- `cuda` 0027-0030: Jay Leaton, the compute lane's fixes, on the lane of 0003-0006.
 
 ## The recipe before this one
 
