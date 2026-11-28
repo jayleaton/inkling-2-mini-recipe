@@ -9,7 +9,7 @@ soaks it. The published tree carries that kit release in [`kit/`](kit): `kit/rec
 | Profile | Hardware | Engine | Serves |
 | --- | --- | --- | --- |
 | `mac` | `apple-silicon`, 64 GB or more | upstream main + `patches/metal` | 2 chats × 131,072 tokens, the DFlash 2 drafter, images |
-| `spark` | `gb10x1` | upstream main + `patches/cuda` | 2 chats × 131,072 tokens, kept states on the NVMe, DSpark, images, the compute lane |
+| `spark` | `gb10x1` | upstream main + `patches/cuda` | 2 chats × 131,072 tokens, kept states on the NVMe, DSpark, images, the compute lane and its fixes |
 | `spark-plain` | `gb10x1` | as `spark` | `spark` without its drafter, the base `recipe bench spark-plain spark` measures DSpark against |
 
 ## Run
@@ -42,6 +42,10 @@ Each series is `git format-patch` output on the pinned upstream commit, our own 
 | | 0010-0016 | DSpark: the checkpoint's `mtp.safetensors` drafts for Mini on CUDA, batched across streams (after TensorFold #4858 and #5197) |
 | | 0017-0024 | the CUDA vision tower sized and normed from the config, on the core ViT kernels (from TensorFold #5059) |
 | | 0025-0026 | images on Mini's one-GPU CUDA engine under `--vision` |
+| | 0027 | lane jobs start numpy's BLAS with one thread, so it fits the sandbox's 1 GiB (`TF_INKLING2_COMPUTE_LANE_BLAS_THREADS`, on in `spark`) |
+| | 0028 | a lane call whose JSON is broken gets a tool error instead of ending the reply (`TF_INKLING2_COMPUTE_LANE_CALL_ERRORS`, on in `spark`) |
+| | 0029 | a lane call sees what the reply's earlier clean calls defined (`TF_INKLING2_COMPUTE_LANE_STATE`, on in `spark`) |
+| | 0030 | the lane's call cap, 8 by default, as `TF_INKLING2_COMPUTE_LANE_MAX_CALLS` (16 in `spark`) |
 
 ## Receipts
 
@@ -61,7 +65,10 @@ Each series is `git format-patch` output on the pinned upstream commit, our own 
 | `vision-spark.json` | two image prompts with known answers, drafted and plain | 2/2 right, drafted == plain |
 | `gate-spark-vision.json` | `recipe gate spark` with DSpark and images | conformance 5/5 (plants 5/5 red), hashes 12/12 (text unchanged), nondeterminism, canary 3/3, tools 2/2 |
 | `gate-spark-lane.json` | `recipe gate spark` with the compute lane on (the server's environment held `TF_INKLING2_COMPUTE_LANE=1`) | conformance 5/5 (plants 5/5 red), hashes 12/12 (unchanged), nondeterminism, canary 3/3, tools 2/2 |
-| `soak-spark.json` | `recipe soak spark` with the compute lane on, 30 minutes | stable, 6 probes, 125 requests, 0 failed |
+| `gate-spark-lane-fixes.json` | `recipe gate spark` with the lane's fixes on (tree `8c8d2caf`) | conformance 5/5 (plants 5/5 red), hashes 12/12 (unchanged), nondeterminism, canary 3/3, tools 2/2 |
+| `soak-spark.json` | `recipe soak spark` with the lane and its fixes on, 30 minutes | stable, 6 probes, 123 requests, 0 failed |
+| `parity-spark-lane-fixes.json` | 16 Q2 prompts (6 without tools) on tree `b5138495` (0027-0031, with the note since dropped), every switch off and each on alone, against the tree without them | off: 16/16 and 6/6 equal; on: blas, errors, calls16 16/16 equal, state 11/16 (the 5 whose calls hit a `NameError`), note 0/16 (it changes the prompt); the 4 LS prompts equal on two GB10s |
+| `q2-spark-lane-fixes.json` | Q2's 120 reasoning-heavy questions, no deadline: P (no lane), L (lane), LN (fixes + note), LS (fixes + state) | P 113, L 110, LN 114, LS 114; LS - L +3.3 pts (95% +0.0, +7.5), p 0.219; `NameError` calls 61 → 5 with state, numpy import failures 20 → 0, calls refused at the cap 21 → 10 |
 
 `gate-mac.json` and `soak-mac.json` ran on kit `8560073`; its `kit/` and `testkit/` are identical to `539b913`'s.
 
@@ -75,15 +82,25 @@ Each series is `git format-patch` output on the pinned upstream commit, our own 
 
 ## Switches
 
-`spark` sets one product switch, under the kit's switch policy (`docs/switch-policy.md` in the kit: a product switch
+`spark` sets five product switches, under the kit's switch policy (`docs/switch-policy.md` in the kit: a product switch
 names its reason, its doc, the hardware it applies to and its receipt):
 
 | Switch | Set by | What | Hardware | Receipt |
 | --- | --- | --- | --- | --- |
 | `TF_INKLING2_COMPUTE_LANE=1` | `spark` (and `spark-plain`, which inherits it) | `code_interpreter` calls run in a Landlock and seccomp sandbox inside the reply (`patches/cuda` 0003-0006) | `gb10x1` | `bench-spark-lane.json` |
+| `TF_INKLING2_COMPUTE_LANE_BLAS_THREADS=1` | `spark`, `spark-plain` | a lane job's numpy starts its BLAS with one thread, so the import fits the sandbox's 1 GiB (0027) | `gb10x1` | `q2-spark-lane-fixes.json` |
+| `TF_INKLING2_COMPUTE_LANE_CALL_ERRORS=1` | `spark`, `spark-plain` | a lane call whose JSON is broken gets a tool error, where the reply ended (0028) | `gb10x1` | `q2-spark-lane-fixes.json` |
+| `TF_INKLING2_COMPUTE_LANE_STATE=1` | `spark`, `spark-plain` | a lane call sees what the reply's earlier clean calls defined (0029) | `gb10x1` | `q2-spark-lane-fixes.json` |
+| `TF_INKLING2_COMPUTE_LANE_MAX_CALLS=16` | `spark`, `spark-plain` | 16 lane calls a reply, not 8 (0030) | `gb10x1` | `q2-spark-lane-fixes.json` |
 
 It began as an experiment that only a bench arm set; its ABBA against `spark` on the shipped tree, with DSpark and
 images (tree `f10722db`), found no difference on any cell (+0.1% to -0.1%) with equal tokens, so `spark` ships it and the arm is gone.
+
+The four fixes began as experiments, one arm each. Every switch off, the tree's tokens equalled the tree's without
+them (`parity-spark-lane-fixes.json`); on Q2's 120 reasoning-heavy questions with no deadline, the lane with them
+answered 114 against 110 without (`q2-spark-lane-fixes.json`), so `spark` ships them and the arms are gone. A fifth,
+a note in the tool's description that calls keep nothing, lost to kept state (`NameError` calls 85 against 5) and is
+deleted.
 
 ## License
 

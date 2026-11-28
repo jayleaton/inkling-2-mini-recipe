@@ -1,0 +1,299 @@
+From bb0abfc0ba75dfcef836e0585cc437c0bf2c66ab Mon Sep 17 00:00:00 2001
+From: Jay Leaton <58495321+jayleaton@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 10:18:52 +0700
+Subject: [PATCH 28/30] server: a built-in call whose JSON is broken gets a
+ tool error (TF_INKLING2_COMPUTE_LANE_CALL_ERRORS)
+
+The lane ends a reply at a python call block it cannot read (an invalid escape, no "args" object): no answer
+and nothing the model could retry on. With the switch on, the lane answers that block as a client would, with
+a tool turn that says why the call did not run, counted against the call cap, and the reply goes on. Off, the
+reply ends there as before.
+---
+ zig/src/core/compute_lane.zig                |  3 +-
+ zig/src/platform/environment_safe_rules.zig  |  1 +
+ zig/src/platform/environment_valid_cases.zig |  2 +
+ zig/src/server/compute_call_errors.zig       | 56 ++++++++++++++
+ zig/src/server/compute_lane_http_test.zig    |  2 +-
+ zig/src/server/compute_segments.zig          | 10 ++-
+ zig/src/server/compute_switch_test.zig       | 80 ++++++++++++++++++++
+ zig/src/server/compute_turns.zig             |  2 +
+ zig/src/server/root.zig                      |  1 +
+ 9 files changed, 152 insertions(+), 5 deletions(-)
+ create mode 100644 zig/src/server/compute_call_errors.zig
+ create mode 100644 zig/src/server/compute_switch_test.zig
+
+diff --git a/zig/src/core/compute_lane.zig b/zig/src/core/compute_lane.zig
+index 6864a87a0..5bc9b30c7 100644
+--- a/zig/src/core/compute_lane.zig
++++ b/zig/src/core/compute_lane.zig
+@@ -18,6 +18,7 @@ pub const Config = struct {
+     cpus: []const u8 = "", // optional affinity list like "16-19" or "1,3,5-7"
+     default: bool = false, // PREFIX_DEFAULT=1: every chat gets the built-in tool and runner guide, whatever it sends
+     one_thread: bool = false, // PREFIX_BLAS_THREADS=1: a job's numeric libraries start one thread, not one a CPU
++    call_errors: bool = false, // PREFIX_CALL_ERRORS=1: a built-in call whose JSON is broken gets a tool error, not the end
+ 
+     /// PREFIX "1" enables (unset, "" or "0": null); PREFIX_* knobs override defaults; a bad value is error.BadKnob.
+     pub fn parse(get: *const fn ([]const u8) ?[]const u8, comptime prefix: []const u8) error{BadKnob}!?Config {
+@@ -25,7 +26,7 @@ pub const Config = struct {
+         const on = get(prefix) orelse "";
+         if (on.len == 0 or std.mem.eql(u8, on, "0")) return if (always) bad(prefix ++ "_DEFAULT", "1 without the lane") else null;
+         if (!std.mem.eql(u8, on, "1")) return bad(prefix, on);
+-        var c: Config = .{ .default = always, .one_thread = try flag(get, prefix ++ "_BLAS_THREADS") };
++        var c: Config = .{ .default = always, .one_thread = try flag(get, prefix ++ "_BLAS_THREADS"), .call_errors = try flag(get, prefix ++ "_CALL_ERRORS") };
+         c.workers = try knob(u8, get, prefix ++ "_WORKERS", c.workers, 1, 64);
+         c.max_ms = try knob(u32, get, prefix ++ "_MAX_MS", c.max_ms, 1, 3_600_000);
+         c.max_result_tokens = try knob(u32, get, prefix ++ "_MAX_RESULT_TOKENS", c.max_result_tokens, 1, 1 << 20);
+diff --git a/zig/src/platform/environment_safe_rules.zig b/zig/src/platform/environment_safe_rules.zig
+index 715f725f6..42cbcd4a0 100644
+--- a/zig/src/platform/environment_safe_rules.zig
++++ b/zig/src/platform/environment_safe_rules.zig
+@@ -11,6 +11,7 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_INKLING2_COMPUTE_LANE", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 opens the compute lane for Inkling 2's replies; unset: off)" },
+     .{ .name = "TF_COMPUTE_LANE", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 opens the compute lane for a lane-hosted family without its own; unset: off)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 starts a compute lane job's OpenBLAS, OpenMP and MKL with one thread; unset: a thread a CPU)" },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 answers a built-in call whose JSON is broken with a tool error; unset: the reply ends there)" },
+     .{ .name = "TF_CUDA_TEST_MLP128", .scope = .cuda, .kind = .flag, .blank_default = false, .forms = "0 or 1 (experimental SM120 MLP128 override; unset: automatic selection)" },
+     .{ .name = "TF_NVFP4_DECODE_WARPS", .scope = .cuda, .kind = .word, .words = &.{ "1", "4" }, .blank_default = false, .forms = "1 or 4 decode warps (unset: 4)" },
+     .{ .name = "TF_EXPERIMENTAL", .scope = .dsv41, .kind = .word, .blank_default = false, .words = &.{"deepseek"}, .forms = "deepseek to opt in to the experimental DeepSeek-V4.1 CUDA model" },
+diff --git a/zig/src/platform/environment_valid_cases.zig b/zig/src/platform/environment_valid_cases.zig
+index e887b3c9f..70f473ed4 100644
+--- a/zig/src/platform/environment_valid_cases.zig
++++ b/zig/src/platform/environment_valid_cases.zig
+@@ -9,6 +9,8 @@ pub const valid = [_]Case{
+     .{ .name = "TF_COMPUTE_LANE", .raw = "1", .n = 1 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS", .raw = "0", .n = 0 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS", .raw = "1", .n = 1 },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS", .raw = "0", .n = 0 },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS", .raw = "1", .n = 1 },
+     .{ .name = "TF_Q27_IDLE_RELEASE", .raw = "0", .n = 0 },
+     .{ .name = "TF_Q27_IDLE_RELEASE", .raw = "40", .n = 40 },
+     .{ .name = "TF_Q27_IDLE_RELEASE", .raw = "86400", .n = 86400 },
+diff --git a/zig/src/server/compute_call_errors.zig b/zig/src/server/compute_call_errors.zig
+new file mode 100644
+index 000000000..493cc0515
+--- /dev/null
++++ b/zig/src/server/compute_call_errors.zig
+@@ -0,0 +1,56 @@
++//! A built-in call the lane cannot run as written (Inkling 2's block, its JSON broken): the tool error it answers.
++const std = @import("std");
++const json = @import("json");
++const turns = @import("compute_turns.zig");
++const lane = @import("engine_api").compute_lane;
++const Value = json.Value;
++const Allocator = std.mem.Allocator;
++
++/// Why the segment's closing call block, written to the built-in tool, is not a call; null when it is or is none.
++pub fn broken(a: Allocator, text: anytype, ids: []const u32) Allocator.Error!?[]const u8 {
++    const model = text.tokenId("<|message_model|>") orelse return null;
++    const invoke = text.tokenId("<|content_invoke_tool_json|>") orelse return null;
++    const end = text.tokenId("<|end_message|>") orelse return null;
++    // the block must end the segment: a call written before an answer is not the call the reply stopped on
++    if (ids.len == 0 or ids[ids.len - 1] != end) return null;
++    const at = std.mem.lastIndexOfScalar(u32, ids, invoke) orelse return null;
++    const head = std.mem.lastIndexOfScalar(u32, ids[0..at], model) orelse return null;
++    if (std.mem.indexOfScalar(u32, ids[at + 1 ..], end) != ids.len - at - 2) return null;
++    const name = try text.decode(a, ids[head + 1 .. at]);
++    if (!std.mem.eql(u8, std.mem.trim(u8, name, " \t\r\n"), turns.name)) return null;
++    const doc = switch (try json.parse(a, try text.decode(a, ids[at + 1 .. ids.len - 1]))) {
++        .ok => |v| v,
++        .err => |why| return try std.fmt.allocPrint(a, "its JSON does not parse ({s})", .{why}),
++    };
++    const args = doc.get("args") orelse return "it is not one JSON object with \"name\" and \"args\"";
++    if (args != .object) return "its \"args\" is not a JSON object";
++    return null;
++}
++
++/// The call turn's stand-in for the broken call: the built-in tool, no arguments.
++pub fn placeholder(a: Allocator) Allocator.Error![]Value {
++    const call = switch (try json.parse(a, "{\"id\":\"call_0\",\"type\":\"function\",\"function\":{\"name\":\"python\",\"arguments\":\"{}\"}}")) {
++        .ok => |v| v,
++        .err => unreachable,
++    };
++    const out = try a.alloc(Value, 1);
++    out[0] = call;
++    return out;
++}
++
++/// The broken call's report: counted against the call cap (past it, the cap's note), its output the error.
++pub fn reports(a: Allocator, why: []const u8, cfg: lane.Config, ran: *u32) Allocator.Error![]Value {
++    const output = if (ran.* >= cfg.max_calls) turns.limit_note else try std.fmt.allocPrint(a, "[the call did not run: {s}. Call python again with {{\"code\": \"<source>\"}} as its arguments, the source one JSON string]", .{why});
++    if (ran.* < cfg.max_calls) ran.* += 1;
++    const r = try json.newObject(a);
++    try r.put(a, "name", .{ .string = turns.name });
++    try r.put(a, "id", .{ .string = "call_0" });
++    try r.put(a, "code", .{ .string = "" });
++    try r.put(a, "status", .{ .string = "malformed" });
++    try r.put(a, "exit_code", .null);
++    try r.put(a, "exec_ms", .{ .float = 0 });
++    try r.put(a, "output", .{ .string = output });
++    const out = try a.alloc(Value, 1);
++    out[0] = .{ .object = r };
++    return out;
++}
+diff --git a/zig/src/server/compute_lane_http_test.zig b/zig/src/server/compute_lane_http_test.zig
+index 18444c358..f0b3d9d77 100644
+--- a/zig/src/server/compute_lane_http_test.zig
++++ b/zig/src/server/compute_lane_http_test.zig
+@@ -309,7 +309,7 @@ test "compute runner: verify inserts the sandbox's result and reports a circuit
+ }
+ 
+ /// Inkling 2's mini tokenizer with dense ids and the checkpoint's template: invoke-block calls, no ids, its own EOS.
+-fn inklingFixture(a: Allocator) !struct { f.Fixture, u32 } {
++pub fn inklingFixture(a: Allocator) !struct { f.Fixture, u32 } {
+     var out = try f.Fixture.init(a, t.io, null);
+     errdefer out.deinit();
+     const dir = "zig/src/families/inkling2/fixtures/";
+diff --git a/zig/src/server/compute_segments.zig b/zig/src/server/compute_segments.zig
+index 9039d2dd9..e37e3c07c 100644
+--- a/zig/src/server/compute_segments.zig
++++ b/zig/src/server/compute_segments.zig
+@@ -8,6 +8,7 @@ const tool_parse = @import("tool_parse.zig");
+ const tool_stream = @import("tool_stream.zig");
+ const prompt_mod = @import("prompt.zig");
+ const turns = @import("compute_turns.zig");
++const call_errors = @import("compute_call_errors.zig");
+ const log = @import("log.zig");
+ const Generation = @import("chat_generation.zig").Generation;
+ const Server = @import("server.zig").Server;
+@@ -45,13 +46,16 @@ pub fn rest(first: *Generation, cx: *Cx, p: chat.Prepared, filter: *turns.Filter
+     while (g.held) {
+         const used = m.ids.items.len + g.collected.items.len;
+         const answer = try segmentAnswer(g);
+-        const calls = builtInOnly(answer.calls);
++        var calls = builtInOnly(answer.calls);
++        // CALL_ERRORS: a built-in call block whose JSON is broken gets a tool error, as a client would answer it
++        const why = if (answer.calls == null and cfg.call_errors) try call_errors.broken(a, srv.text, reply_text.stripTrailing(g.collected.items, srv.eos)) else null;
++        if (why != null) calls = try call_errors.placeholder(a);
+         var plan: ?[]const u32 = null;
+         var assistant: Value = .null;
+         var reports: []Value = &.{};
+         if (calls.len > 0 and used + answer_room < p.request.max_tokens) {
+             assistant = try assistantTurn(a, answer.prose, answer.reasoning, calls);
+-            reports = try runAll(a, srv, cfg, calls, &run_calls, &m.ran, gone);
++            reports = if (why) |w| try call_errors.reports(a, w, cfg, &run_calls) else try runAll(a, srv, cfg, calls, &run_calls, &m.ran, gone);
+             plan = try suffix(srv, cx, p, &m.history, assistant, calls, reports);
+             if (plan) |s| if (used + s.len + answer_room > p.request.max_tokens) {
+                 plan = null;
+@@ -152,7 +156,7 @@ fn runAll(a: Allocator, srv: *Server, cfg: lane.Config, calls: []const Value, ra
+         var verify: ?bool = null;
+         const t0 = s3_api.nowNs();
+         if (ran.* >= cfg.max_calls) {
+-            body = "[call limit reached: answer without running more code]";
++            body = turns.limit_note;
+         } else {
+             const hook: lane.Cancel = .{ .ctx = &watch, .gone = Watch.left };
+             // S3: the circuit first; a decline, or verify's shadow run, goes to the sandbox as the lane always did
+diff --git a/zig/src/server/compute_switch_test.zig b/zig/src/server/compute_switch_test.zig
+new file mode 100644
+index 000000000..87ea4db8e
+--- /dev/null
++++ b/zig/src/server/compute_switch_test.zig
+@@ -0,0 +1,80 @@
++//! The compute lane's experiment switches through the chat route, each against the reply it gives off.
++const std = @import("std");
++const json = @import("json");
++const api = @import("engine_api");
++const HfText = @import("hf_text.zig").HfText;
++const h = @import("compute_lane_http_test.zig");
++const tf = @import("control_tokens_fixture.zig");
++const lane = api.compute_lane;
++const t = std.testing;
++const Allocator = std.mem.Allocator;
++
++const python = "/usr/bin/python3";
++
++/// One Inkling 2 lane reply whose first segment writes `payload` as a python call block, then answers.
++fn run(a: Allocator, payload: []const u8, cfg: lane.Config) !struct { json.Value, []const []const u32 } {
++    var tmp, const eos = try h.inklingFixture(a);
++    defer tmp.deinit();
++    var problem: []const u8 = "";
++    const hf = try HfText.load(a, t.io, tmp.path, null, a, &problem);
++    defer hf.deinit();
++    const text = hf.text();
++    const model, const invoke, const end, const said = .{ text.tokenId("<|message_model|>").?, text.tokenId("<|content_invoke_tool_json|>").?, text.tokenId("<|end_message|>").?, text.tokenId("<|content_text|>").? };
++    const call = try std.mem.concat(a, u32, &.{ &.{model}, try text.encodePlain(a, "python"), &.{invoke}, try text.encodePlain(a, payload), &.{ end, eos } });
++    const answer = try std.mem.concat(a, u32, &.{ &.{ model, said }, try text.encodePlain(a, "It is 42."), &.{ end, eos } });
++    var script: h.Script = .{ .a = a, .call = call, .answer = answer };
++    const srv = try @import("server.zig").Server.init(a, t.io, script.engine(), text, .{ .served_name = "m", .model_ids = &.{"m"}, .enable_thinking = false, .use_drafts = false }, null);
++    defer srv.deinit();
++    srv.info.compute = cfg;
++    srv.compute = lane.Pool.init(cfg, &.{ "/bin/sh", "-c", "exec \"$0\" -I -B -u -c \"$1\"", python, lane.runner.runner });
++    var reply: h.Reply = .{ .a = a };
++    var conn = try @import("http_conn.zig").Conn.init(a, -1, "fixture");
++    defer conn.deinit();
++    const history = try tf.messages(a, "What is 6*7?");
++    const body = try json.newObject(a);
++    try body.put(a, "model", .{ .string = "m" });
++    try body.put(a, "max_tokens", try json.intValue(a, 400));
++    try body.put(a, "messages", history);
++    try body.put(a, "tools", try h.obj(a, "[{\"type\":\"code_interpreter\"}]"));
++    @import("openai.zig").run(srv, a, reply.out(), .{ .conn = &conn }, true, .{ .object = body });
++    try t.expectEqual(@as(u16, 200), reply.code);
++    if (script.resumes.items.len == 2) {
++        // the inserted turn is the template's tool turn after the call turn, as a client's round trip renders it
++        const call_turn = try h.obj(a, "{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"type\":\"function\",\"function\":{\"name\":\"python\",\"arguments\":{}}}]}");
++        const report = reply.body.get("tensorfold").?.get("compute").?.get("calls").?.array[0];
++        const result = try json.newObject(a);
++        try result.put(a, "role", .{ .string = "tool" });
++        try result.put(a, "name", .{ .string = "python" });
++        try result.put(a, "content", report.get("output").?);
++        const before = try text.renderIds(a, try h.appendTo(a, history, &.{call_turn}), .{ .add_generation_prompt = false }, &problem);
++        const full = try text.renderIds(a, try h.appendTo(a, history, &.{ call_turn, .{ .object = result } }), .{ .add_generation_prompt = true }, &problem);
++        try t.expectEqualSlices(u32, full[before.len..], script.resumes.items[0]);
++    }
++    return .{ reply.body, script.resumes.items };
++}
++
++fn content(reply: json.Value) []const u8 {
++    return reply.get("choices").?.array[0].get("message").?.strField("content").?;
++}
++
++test "compute lane: a python call whose JSON is broken gets a tool error with CALL_ERRORS and ends the reply without" {
++    var arena = std.heap.ArenaAllocator.init(t.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    std.Io.Dir.accessAbsolute(t.io, python, .{}) catch return error.SkipZigTest;
++    const bad = "{\"name\":\"python\",\"args\":{\"code\":\"print(\\'x\\')\"}}";
++    const off, const off_resumes = try run(a, bad, .{ .python = python });
++    try t.expectEqual(@as(usize, 1), off_resumes.len);
++    try t.expectEqualStrings("", content(off));
++    try t.expect(off.get("tensorfold").?.get("compute") == null);
++    const on, const on_resumes = try run(a, bad, .{ .python = python, .call_errors = true });
++    try t.expectEqual(@as(usize, 2), on_resumes.len);
++    try t.expectEqualStrings("It is 42.", content(on));
++    const report = on.get("tensorfold").?.get("compute").?.get("calls").?.array[0];
++    try t.expectEqualStrings("malformed", report.strField("status").?);
++    try t.expect(std.mem.startsWith(u8, report.strField("output").?, "[the call did not run: its JSON does not parse (Invalid \\escape"));
++    // a call that parses is the lane's as before: it runs, switch or not
++    const good = "{\"name\":\"python\",\"args\":{\"code\":\"print(6*7)\"}}";
++    const ran, _ = try run(a, good, .{ .python = python, .call_errors = true });
++    try t.expectEqualStrings("42", ran.get("tensorfold").?.get("compute").?.get("calls").?.array[0].strField("output").?);
++}
+diff --git a/zig/src/server/compute_turns.zig b/zig/src/server/compute_turns.zig
+index ccd16f38d..ee941f2cb 100644
+--- a/zig/src/server/compute_turns.zig
++++ b/zig/src/server/compute_turns.zig
+@@ -16,6 +16,8 @@ pub const name = "python";
+ pub const opt_in = "code_interpreter";
+ pub const description = "Run Python 3 code in a sandbox with no network, no files and no installs, and get its stdout and " ++
+     "stderr. print() what you need; the value of a final bare expression is printed too.";
++/// A call past the reply's call cap gets this in place of a result.
++pub const limit_note = "[call limit reached: answer without running more code]";
+ pub const definition =
+     \\{"type":"function","function":{"name":"python","description":"
+ ++ description ++
+diff --git a/zig/src/server/root.zig b/zig/src/server/root.zig
+index 4f64dc4fa..20273e813 100644
+--- a/zig/src/server/root.zig
++++ b/zig/src/server/root.zig
+@@ -297,6 +297,7 @@ test {
+     _ = @import("compute_turns.zig");
+     _ = @import("compute_segments.zig");
+     _ = @import("compute_lane_http_test.zig");
++    _ = @import("compute_switch_test.zig");
+     _ = @import("compute_default_test.zig");
+     _ = @import("compute_default_fit_test.zig");
+     _ = @import("runner_owned_http_test.zig");
+-- 
+2.56.0
+
