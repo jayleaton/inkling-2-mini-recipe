@@ -1,0 +1,30 @@
+[
+  {
+    "name": "more-itertools",
+    "url": "https://github.com/more-itertools/more-itertools",
+    "commit": "4aeb4338ae1407d8da9723e86da99efeb446f719",
+    "license": "MIT",
+    "pip": []
+  },
+  {
+    "name": "toolz",
+    "url": "https://github.com/pytoolz/toolz",
+    "commit": "451af60dec590a6010e2babdbf391ea8f815122f",
+    "license": "BSD-3-Clause",
+    "pip": []
+  },
+  {
+    "name": "boltons",
+    "url": "https://github.com/mahmoud/boltons",
+    "commit": "4332b35a278d694f30c99881faa61cde695c7a96",
+    "license": "BSD-3-Clause",
+    "pip": []
+  },
+  {
+    "name": "cachetools",
+    "url": "https://github.com/tkem/cachetools",
+    "commit": "321a3b6bbece97b4b40ac92e72267067aad474d3",
+    "license": "MIT",
+    "pip": []
+  }
+]
