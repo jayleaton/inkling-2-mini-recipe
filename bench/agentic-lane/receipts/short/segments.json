@@ -1,0 +1,558 @@
+[
+ {
+  "segment": "s1-b1-A-r1",
+  "arm": "A",
+  "set": {
+   "TF_INKLING2_COMPUTE_LANE": "0"
+  },
+  "began": "2026-11-30T02:10:28Z",
+  "ended": "2026-11-30T03:52:06Z",
+  "tasks": [
+   "repo-08",
+   "repo-11",
+   "repo-09",
+   "repo-04",
+   "repo-07",
+   "repo-06",
+   "repo-13",
+   "control-03",
+   "csv-01",
+   "math-08",
+   "chain-01",
+   "fc-06"
+  ],
+  "binary_sha256": "c8275373de06e09696b77bffcc41289be3ad0e4dd3456b59ad3afa4ac7e7aaf4",
+  "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+  "recipe": "133fc74937c2fc39c3bbf57e6cab528850c80fa5",
+  "image_layers_sha256": "aa6a9378e72c08732d1b7c7032ae2234270e34bd0c8fff1ced1d03f5e2a8cb51",
+  "lane_lines": [],
+  "target": "spark",
+  "relay_opt_in": false,
+  "serve": [
+   {
+    "argv": [
+     "tensorfold-native",
+     "serve",
+     "Inkling-2-Mini",
+     "--name",
+     "Inkling-2-Mini",
+     "--context",
+     "131072",
+     "--parallel",
+     "2",
+     "--no-update-check",
+     "--max-tokens",
+     "32768",
+     "--thinking",
+     "--temperature",
+     "1.0",
+     "--top-p",
+     "1.0",
+     "--top-k",
+     "0",
+     "--prompt-cache-disk",
+     ".recipe/sessions",
+     "--drafter",
+     "Inkling-2-Mini",
+     "--vision",
+     "--port",
+     "8888"
+    ],
+    "env": {
+     "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS": "1",
+     "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS": "1",
+     "TF_INKLING2_COMPUTE_LANE_STATE": "1",
+     "TF_INKLING2_COMPUTE_LANE_MAX_CALLS": "16"
+    }
+   }
+  ]
+ },
+ {
+  "segment": "s1-b1-A-r2",
+  "arm": "A",
+  "set": {
+   "TF_INKLING2_COMPUTE_LANE": "0"
+  },
+  "began": "2026-11-30T07:53:39Z",
+  "ended": "2026-11-30T09:30:24Z",
+  "tasks": [
+   "repo-08",
+   "repo-11",
+   "repo-09",
+   "repo-04",
+   "repo-07",
+   "repo-06",
+   "repo-13",
+   "control-03",
+   "csv-01",
+   "math-08",
+   "chain-01",
+   "fc-06"
+  ],
+  "binary_sha256": "c8275373de06e09696b77bffcc41289be3ad0e4dd3456b59ad3afa4ac7e7aaf4",
+  "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+  "recipe": "133fc74937c2fc39c3bbf57e6cab528850c80fa5",
+  "image_layers_sha256": "aa6a9378e72c08732d1b7c7032ae2234270e34bd0c8fff1ced1d03f5e2a8cb51",
+  "lane_lines": [],
+  "target": "spark",
+  "relay_opt_in": false,
+  "serve": [
+   {
+    "argv": [
+     "tensorfold-native",
+     "serve",
+     "Inkling-2-Mini",
+     "--name",
+     "Inkling-2-Mini",
+     "--context",
+     "131072",
+     "--parallel",
+     "2",
+     "--no-update-check",
+     "--max-tokens",
+     "32768",
+     "--thinking",
+     "--temperature",
+     "1.0",
+     "--top-p",
+     "1.0",
+     "--top-k",
+     "0",
+     "--prompt-cache-disk",
+     ".recipe/sessions",
+     "--drafter",
+     "Inkling-2-Mini",
+     "--vision",
+     "--port",
+     "8888"
+    ],
+    "env": {
+     "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS": "1",
+     "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS": "1",
+     "TF_INKLING2_COMPUTE_LANE_STATE": "1",
+     "TF_INKLING2_COMPUTE_LANE_MAX_CALLS": "16"
+    }
+   }
+  ]
+ },
+ {
+  "segment": "s1-b1-S-r1",
+  "arm": "S",
+  "set": {},
+  "began": "2026-11-30T03:57:34Z",
+  "ended": "2026-11-30T05:37:11Z",
+  "tasks": [
+   "repo-08",
+   "repo-11",
+   "repo-09",
+   "repo-04",
+   "repo-07",
+   "repo-06",
+   "repo-13",
+   "control-03",
+   "csv-01",
+   "math-08",
+   "chain-01",
+   "fc-06"
+  ],
+  "binary_sha256": "c8275373de06e09696b77bffcc41289be3ad0e4dd3456b59ad3afa4ac7e7aaf4",
+  "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+  "recipe": "133fc74937c2fc39c3bbf57e6cab528850c80fa5",
+  "image_layers_sha256": "aa6a9378e72c08732d1b7c7032ae2234270e34bd0c8fff1ced1d03f5e2a8cb51",
+  "lane_lines": [
+   "info: compute lane: /usr/bin/python3 in a sandbox, 2 at a time, 10000 ms, 1024 MiB, results up to 512 tokens, 16 calls a reply"
+  ],
+  "target": "spark-armed-short",
+  "relay_opt_in": false,
+  "serve": [
+   {
+    "argv": [
+     "tensorfold-native",
+     "serve",
+     "Inkling-2-Mini",
+     "--name",
+     "Inkling-2-Mini",
+     "--context",
+     "131072",
+     "--parallel",
+     "2",
+     "--no-update-check",
+     "--max-tokens",
+     "32768",
+     "--thinking",
+     "--temperature",
+     "1.0",
+     "--top-p",
+     "1.0",
+     "--top-k",
+     "0",
+     "--prompt-cache-disk",
+     ".recipe/sessions",
+     "--drafter",
+     "Inkling-2-Mini",
+     "--vision",
+     "--port",
+     "8888"
+    ],
+    "env": {
+     "TF_INKLING2_COMPUTE_LANE": "1",
+     "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS": "1",
+     "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS": "1",
+     "TF_INKLING2_COMPUTE_LANE_STATE": "1",
+     "TF_INKLING2_COMPUTE_LANE_MAX_CALLS": "16",
+     "TF_INKLING2_COMPUTE_LANE_DEFAULT": "1",
+     "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL": "1"
+    }
+   }
+  ]
+ },
+ {
+  "segment": "s1-b1-S-r2",
+  "arm": "S",
+  "set": {},
+  "began": "2026-11-30T06:01:04Z",
+  "ended": "2026-11-30T07:52:50Z",
+  "tasks": [
+   "repo-08",
+   "repo-11",
+   "repo-09",
+   "repo-04",
+   "repo-07",
+   "repo-06",
+   "repo-13",
+   "control-03",
+   "csv-01",
+   "math-08",
+   "chain-01",
+   "fc-06"
+  ],
+  "binary_sha256": "c8275373de06e09696b77bffcc41289be3ad0e4dd3456b59ad3afa4ac7e7aaf4",
+  "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+  "recipe": "133fc74937c2fc39c3bbf57e6cab528850c80fa5",
+  "image_layers_sha256": "aa6a9378e72c08732d1b7c7032ae2234270e34bd0c8fff1ced1d03f5e2a8cb51",
+  "lane_lines": [
+   "info: compute lane: /usr/bin/python3 in a sandbox, 2 at a time, 10000 ms, 1024 MiB, results up to 512 tokens, 16 calls a reply"
+  ],
+  "target": "spark-armed-short",
+  "relay_opt_in": false,
+  "serve": [
+   {
+    "argv": [
+     "tensorfold-native",
+     "serve",
+     "Inkling-2-Mini",
+     "--name",
+     "Inkling-2-Mini",
+     "--context",
+     "131072",
+     "--parallel",
+     "2",
+     "--no-update-check",
+     "--max-tokens",
+     "32768",
+     "--thinking",
+     "--temperature",
+     "1.0",
+     "--top-p",
+     "1.0",
+     "--top-k",
+     "0",
+     "--prompt-cache-disk",
+     ".recipe/sessions",
+     "--drafter",
+     "Inkling-2-Mini",
+     "--vision",
+     "--port",
+     "8888"
+    ],
+    "env": {
+     "TF_INKLING2_COMPUTE_LANE": "1",
+     "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS": "1",
+     "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS": "1",
+     "TF_INKLING2_COMPUTE_LANE_STATE": "1",
+     "TF_INKLING2_COMPUTE_LANE_MAX_CALLS": "16",
+     "TF_INKLING2_COMPUTE_LANE_DEFAULT": "1",
+     "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL": "1"
+    }
+   }
+  ]
+ },
+ {
+  "segment": "s2-b1-A-r1",
+  "arm": "A",
+  "set": {
+   "TF_INKLING2_COMPUTE_LANE": "0"
+  },
+  "began": "2026-11-30T03:32:38Z",
+  "ended": "2026-11-30T04:13:24Z",
+  "tasks": [
+   "repo-12",
+   "repo-10",
+   "repo-02",
+   "repo-01",
+   "repo-14",
+   "repo-03",
+   "repo-05",
+   "control-04",
+   "csv-09",
+   "math-11",
+   "chain-03",
+   "fc-08"
+  ],
+  "binary_sha256": "c8275373de06e09696b77bffcc41289be3ad0e4dd3456b59ad3afa4ac7e7aaf4",
+  "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+  "recipe": "133fc74937c2fc39c3bbf57e6cab528850c80fa5",
+  "image_layers_sha256": "aa6a9378e72c08732d1b7c7032ae2234270e34bd0c8fff1ced1d03f5e2a8cb51",
+  "lane_lines": [],
+  "target": "spark",
+  "relay_opt_in": false,
+  "serve": [
+   {
+    "argv": [
+     "tensorfold-native",
+     "serve",
+     "Inkling-2-Mini",
+     "--name",
+     "Inkling-2-Mini",
+     "--context",
+     "131072",
+     "--parallel",
+     "2",
+     "--no-update-check",
+     "--max-tokens",
+     "32768",
+     "--thinking",
+     "--temperature",
+     "1.0",
+     "--top-p",
+     "1.0",
+     "--top-k",
+     "0",
+     "--prompt-cache-disk",
+     ".recipe/sessions",
+     "--drafter",
+     "Inkling-2-Mini",
+     "--vision",
+     "--port",
+     "8888"
+    ],
+    "env": {
+     "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS": "1",
+     "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS": "1",
+     "TF_INKLING2_COMPUTE_LANE_STATE": "1",
+     "TF_INKLING2_COMPUTE_LANE_MAX_CALLS": "16"
+    }
+   }
+  ]
+ },
+ {
+  "segment": "s2-b1-A-r2",
+  "arm": "A",
+  "set": {
+   "TF_INKLING2_COMPUTE_LANE": "0"
+  },
+  "began": "2026-11-30T04:14:09Z",
+  "ended": "2026-11-30T04:50:43Z",
+  "tasks": [
+   "repo-12",
+   "repo-10",
+   "repo-02",
+   "repo-01",
+   "repo-14",
+   "repo-03",
+   "repo-05",
+   "control-04",
+   "csv-09",
+   "math-11",
+   "chain-03",
+   "fc-08"
+  ],
+  "binary_sha256": "c8275373de06e09696b77bffcc41289be3ad0e4dd3456b59ad3afa4ac7e7aaf4",
+  "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+  "recipe": "133fc74937c2fc39c3bbf57e6cab528850c80fa5",
+  "image_layers_sha256": "aa6a9378e72c08732d1b7c7032ae2234270e34bd0c8fff1ced1d03f5e2a8cb51",
+  "lane_lines": [],
+  "target": "spark",
+  "relay_opt_in": false,
+  "serve": [
+   {
+    "argv": [
+     "tensorfold-native",
+     "serve",
+     "Inkling-2-Mini",
+     "--name",
+     "Inkling-2-Mini",
+     "--context",
+     "131072",
+     "--parallel",
+     "2",
+     "--no-update-check",
+     "--max-tokens",
+     "32768",
+     "--thinking",
+     "--temperature",
+     "1.0",
+     "--top-p",
+     "1.0",
+     "--top-k",
+     "0",
+     "--prompt-cache-disk",
+     ".recipe/sessions",
+     "--drafter",
+     "Inkling-2-Mini",
+     "--vision",
+     "--port",
+     "8888"
+    ],
+    "env": {
+     "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS": "1",
+     "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS": "1",
+     "TF_INKLING2_COMPUTE_LANE_STATE": "1",
+     "TF_INKLING2_COMPUTE_LANE_MAX_CALLS": "16"
+    }
+   }
+  ]
+ },
+ {
+  "segment": "s2-b1-S-r1",
+  "arm": "S",
+  "set": {},
+  "began": "2026-11-30T02:09:53Z",
+  "ended": "2026-11-30T02:51:02Z",
+  "tasks": [
+   "repo-12",
+   "repo-10",
+   "repo-02",
+   "repo-01",
+   "repo-14",
+   "repo-03",
+   "repo-05",
+   "control-04",
+   "csv-09",
+   "math-11",
+   "chain-03",
+   "fc-08"
+  ],
+  "binary_sha256": "c8275373de06e09696b77bffcc41289be3ad0e4dd3456b59ad3afa4ac7e7aaf4",
+  "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+  "recipe": "133fc74937c2fc39c3bbf57e6cab528850c80fa5",
+  "image_layers_sha256": "aa6a9378e72c08732d1b7c7032ae2234270e34bd0c8fff1ced1d03f5e2a8cb51",
+  "lane_lines": [
+   "info: compute lane: /usr/bin/python3 in a sandbox, 2 at a time, 10000 ms, 1024 MiB, results up to 512 tokens, 16 calls a reply"
+  ],
+  "target": "spark-armed-short",
+  "relay_opt_in": false,
+  "serve": [
+   {
+    "argv": [
+     "tensorfold-native",
+     "serve",
+     "Inkling-2-Mini",
+     "--name",
+     "Inkling-2-Mini",
+     "--context",
+     "131072",
+     "--parallel",
+     "2",
+     "--no-update-check",
+     "--max-tokens",
+     "32768",
+     "--thinking",
+     "--temperature",
+     "1.0",
+     "--top-p",
+     "1.0",
+     "--top-k",
+     "0",
+     "--prompt-cache-disk",
+     ".recipe/sessions",
+     "--drafter",
+     "Inkling-2-Mini",
+     "--vision",
+     "--port",
+     "8888"
+    ],
+    "env": {
+     "TF_INKLING2_COMPUTE_LANE": "1",
+     "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS": "1",
+     "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS": "1",
+     "TF_INKLING2_COMPUTE_LANE_STATE": "1",
+     "TF_INKLING2_COMPUTE_LANE_MAX_CALLS": "16",
+     "TF_INKLING2_COMPUTE_LANE_DEFAULT": "1",
+     "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL": "1"
+    }
+   }
+  ]
+ },
+ {
+  "segment": "s2-b1-S-r2",
+  "arm": "S",
+  "set": {},
+  "began": "2026-11-30T04:51:29Z",
+  "ended": "2026-11-30T05:42:59Z",
+  "tasks": [
+   "repo-12",
+   "repo-10",
+   "repo-02",
+   "repo-01",
+   "repo-14",
+   "repo-03",
+   "repo-05",
+   "control-04",
+   "csv-09",
+   "math-11",
+   "chain-03",
+   "fc-08"
+  ],
+  "binary_sha256": "c8275373de06e09696b77bffcc41289be3ad0e4dd3456b59ad3afa4ac7e7aaf4",
+  "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+  "recipe": "133fc74937c2fc39c3bbf57e6cab528850c80fa5",
+  "image_layers_sha256": "aa6a9378e72c08732d1b7c7032ae2234270e34bd0c8fff1ced1d03f5e2a8cb51",
+  "lane_lines": [
+   "info: compute lane: /usr/bin/python3 in a sandbox, 2 at a time, 10000 ms, 1024 MiB, results up to 512 tokens, 16 calls a reply"
+  ],
+  "target": "spark-armed-short",
+  "relay_opt_in": false,
+  "serve": [
+   {
+    "argv": [
+     "tensorfold-native",
+     "serve",
+     "Inkling-2-Mini",
+     "--name",
+     "Inkling-2-Mini",
+     "--context",
+     "131072",
+     "--parallel",
+     "2",
+     "--no-update-check",
+     "--max-tokens",
+     "32768",
+     "--thinking",
+     "--temperature",
+     "1.0",
+     "--top-p",
+     "1.0",
+     "--top-k",
+     "0",
+     "--prompt-cache-disk",
+     ".recipe/sessions",
+     "--drafter",
+     "Inkling-2-Mini",
+     "--vision",
+     "--port",
+     "8888"
+    ],
+    "env": {
+     "TF_INKLING2_COMPUTE_LANE": "1",
+     "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS": "1",
+     "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS": "1",
+     "TF_INKLING2_COMPUTE_LANE_STATE": "1",
+     "TF_INKLING2_COMPUTE_LANE_MAX_CALLS": "16",
+     "TF_INKLING2_COMPUTE_LANE_DEFAULT": "1",
+     "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL": "1"
+    }
+   }
+  ]
+ }
+]

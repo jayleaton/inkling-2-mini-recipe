@@ -43,7 +43,7 @@ outputs = ["zig-out/native/lib/libtfgrammar.dylib"]
 [engine.cuda]
 repo = "https://github.com/ashhart/TensorFold.git"
 rev = "eff4e5b7545477750df78916a0fc07eb4a69bf1e"
-tree = "8c8d2caf4afe06109f26a1876cef8a8668935b0e"
+tree = "15e0e007872fb753ba7cdc3df08c0eeabab41179"
 series = ["patches/cuda"]
 
 # vars are defaults the environment overrides (NVCC=... recipe prepare).
@@ -96,19 +96,22 @@ flags = { no-update-check = true, max-tokens = 32768, thinking = true, temperatu
 
 # One DGX Spark: 2 chats at 131,072 tokens, kept conversation states on the NVMe under the recipe's .recipe/ folder,
 # DSpark (patches/cuda 0010-0016) drafting from the checkpoint's mtp.safetensors, images (0017-0026), and the compute
-# lane (0003-0006) with its fixes (0027-0030): code_interpreter calls run in a sandbox inside the reply.
+# lane (0003-0006) with its fixes (0027-0030): code_interpreter calls run in a sandbox inside the reply, and the engine
+# arms it for every thinking chat, its built-in tool declared in one line (0031-0032).
 [profile.spark]
 engine = "cuda"
 topology = {}
 context = 131072
 parallel = 2
 flags = { no-update-check = true, max-tokens = 32768, thinking = true, temperature = "1.0", top-p = "1.0", top-k = 0, prompt-cache-disk = ".recipe/sessions", drafter = "{model}", vision = true }
-settings = { TF_INKLING2_COMPUTE_LANE = "1", TF_INKLING2_COMPUTE_LANE_BLAS_THREADS = "1", TF_INKLING2_COMPUTE_LANE_CALL_ERRORS = "1", TF_INKLING2_COMPUTE_LANE_STATE = "1", TF_INKLING2_COMPUTE_LANE_MAX_CALLS = "16" }
+settings = { TF_INKLING2_COMPUTE_LANE = "1", TF_INKLING2_COMPUTE_LANE_BLAS_THREADS = "1", TF_INKLING2_COMPUTE_LANE_CALL_ERRORS = "1", TF_INKLING2_COMPUTE_LANE_STATE = "1", TF_INKLING2_COMPUTE_LANE_MAX_CALLS = "16", TF_INKLING2_COMPUTE_LANE_DEFAULT = "1", TF_INKLING2_COMPUTE_LANE_SHORT_TOOL = "1" }
 
 # spark without its drafter, the base recipe bench spark-plain spark measures DSpark against.
 [profile.spark-plain]
 inherits = "spark"
 flags = { drafter = false }
+
+
 
 [[switch]]
 name = "TF_INKLING2_COMPUTE_LANE"
@@ -149,3 +152,19 @@ reason = "16 calls a reply in place of 8; Q2 with no deadline on one GB10: calls
 doc = "README.md#switches"
 hardware = ["gb10x1"]
 receipt = "receipts/q2-spark-lane-fixes.json"
+
+[[switch]]
+name = "TF_INKLING2_COMPUTE_LANE_DEFAULT"
+kind = "product"
+reason = "the engine arms the lane for every thinking chat, so stock agents that list no code_interpreter get it; stock OpenCode on two GB10s: stage 2 48 of 48 against 41 lane off, no lane call reached the client in 1,136 replies, stage 1 46 of 46 pairs in both arms"
+doc = "README.md#switches"
+hardware = ["gb10x1"]
+receipt = "bench/agentic-lane/receipts/short/result.json"
+
+[[switch]]
+name = "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL"
+kind = "product"
+reason = "the built-in tool declared in one line, 80 prompt tokens a request in place of 127; stock OpenCode on two GB10s: repo sessions +45 s against lane off (95% -27, +119) where the full description gave +74 s (+6, +156), stage 2 accuracy held at 48 of 48"
+doc = "README.md#switches"
+hardware = ["gb10x1"]
+receipt = "bench/agentic-lane/receipts/short/result.json"
