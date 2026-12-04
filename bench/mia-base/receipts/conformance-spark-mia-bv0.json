@@ -1,0 +1,1801 @@
+{
+ "profile": {
+  "name": "inkling-2-mini",
+  "family": "inkling2_loop on Metal (modelopt-nvfp4) and CUDA (modelopt-mixed)",
+  "checkpoint": "thinkingmachines/Inkling-2-Mini at 7a67ae23; on Metal, the drafter incoai/Inkling-2-Mini-DFlash2 at 4f9088ea",
+  "serve": [],
+  "sampled": {
+   "temperature": 0.7,
+   "top_p": 0.95,
+   "top_k": 20
+  },
+  "tokens": 64,
+  "seed": 7,
+  "levels": [
+   1,
+   2,
+   4,
+   8
+  ],
+  "prompt_cache_gib": 2,
+  "ignore_eos": true,
+  "prompts": {
+   "poem": "Write a short poem about the sea.",
+   "primes": "List the first twelve prime numbers, separated by commas.",
+   "sky": "Explain in two sentences why the sky is blue.",
+   "count": "Count from one to thirty in words.",
+   "copy": "Repeat exactly: The harbor lights came on one by one as the fishing boats returned to the quay."
+  },
+  "long_items": 500,
+  "conversation": [
+   "Name three rivers in Europe and one fact about each.",
+   "Now give the length of each river in kilometres.",
+   "Which of them is the longest? Answer in one sentence."
+  ],
+  "conversation_context_items": 900,
+  "refusals": [
+   {
+    "name": "top_logprobs_without_logprobs",
+    "body": {
+     "top_logprobs": 3
+    },
+    "status": 400,
+    "error": "top_logprobs requires logprobs: true"
+   },
+   {
+    "name": "presence_penalty_out_of_range",
+    "body": {
+     "presence_penalty": 3
+    },
+    "status": 400,
+    "error": "presence_penalty must be between -2 and 2, or null"
+   },
+   {
+    "name": "reply_past_context",
+    "body": {
+     "max_tokens": 10000000
+    },
+    "status": 400,
+    "error": "This server's maximum context length is"
+   }
+  ],
+  "cancel": {
+   "prompt": "count",
+   "tokens": 256,
+   "after_chunks": 4,
+   "rounds": 2,
+   "settle_s": 60
+  },
+  "evict": {
+   "fill_prompts": 10,
+   "fill_items": 900,
+   "fill_tokens": 1,
+   "settle_s": 60
+  }
+ },
+ "plant": null,
+ "stream": false,
+ "gates": [
+  {
+   "gate": "drafted == plain",
+   "passed": true,
+   "counts": {
+    "equal": 10,
+    "unequal": 0,
+    "unverified": 0,
+    "accepted": 431,
+    "drafted": 778,
+    "plain_drafted": 0
+   },
+   "line": "10/10 equal, 0 unequal, 0 unverified; 431 of 778 drafts accepted"
+  },
+  {
+   "gate": "repeat == first",
+   "passed": true,
+   "counts": {
+    "equal": 10,
+    "unequal": 0,
+    "unverified": 0
+   },
+   "line": "10/10 equal, 0 unequal, 0 unverified; another seed differs"
+  },
+  {
+   "gate": "concurrent == solo",
+   "passed": true,
+   "counts": {
+    "equal": 76,
+    "unequal": 0,
+    "unverified": 0
+   },
+   "line": "76/76 equal, 0 unequal, 0 unverified (levels [1, 2, 4, 8], drafted and plain, 16 with a long prompt among decoders); chat requests open at once: 2 to 8"
+  }
+ ],
+ "servers": [],
+ "rows": [
+  {
+   "kind": "solo",
+   "key": [
+    "poem",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 0,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "poem",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 46,
+   "drafted": 67
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "primes",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 12,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "primes",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 50,
+   "drafted": 71
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "sky",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 12,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "sky",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 110
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "count",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "12c8e55e32f4d8ebef38944743eb16b35ff1e81064db5189ff93f47240ae2d24",
+   "prompt": 21,
+   "cached": 12,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "count",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "12c8e55e32f4d8ebef38944743eb16b35ff1e81064db5189ff93f47240ae2d24",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 44,
+   "drafted": 85
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "copy",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "8ecf827230c81d32c3b73c3056d36e1773fe3d50ecd4d515b153ce942e235506",
+   "prompt": 35,
+   "cached": 12,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "copy",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ecf827230c81d32c3b73c3056d36e1773fe3d50ecd4d515b153ce942e235506",
+   "prompt": 35,
+   "cached": 34,
+   "tokens": 64,
+   "accepted": 36,
+   "drafted": 102
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "poem",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "poem",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 42,
+   "drafted": 55
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "primes",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "primes",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 49,
+   "drafted": 67
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "sky",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "sky",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 39,
+   "drafted": 84
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "count",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "8512f0863eb5df5a712c3820030ad332dee825b2ed02e7b8d5e41a7eddce2dd4",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "count",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "8512f0863eb5df5a712c3820030ad332dee825b2ed02e7b8d5e41a7eddce2dd4",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 45,
+   "drafted": 73
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "copy",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "997025402c17101b2b822a8e50e51f032e47f0ae4cd88618f065d42f5fa0a025",
+   "prompt": 35,
+   "cached": 34,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "copy",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "997025402c17101b2b822a8e50e51f032e47f0ae4cd88618f065d42f5fa0a025",
+   "prompt": 35,
+   "cached": 34,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 64
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "poem",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 46,
+   "drafted": 63
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "poem",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 43,
+   "drafted": 55
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "primes",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 49,
+   "drafted": 72
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "primes",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 49,
+   "drafted": 69
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "sky",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 97
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "sky",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 39,
+   "drafted": 90
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "count",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "12c8e55e32f4d8ebef38944743eb16b35ff1e81064db5189ff93f47240ae2d24",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 44,
+   "drafted": 81
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "count",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "8512f0863eb5df5a712c3820030ad332dee825b2ed02e7b8d5e41a7eddce2dd4",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 45,
+   "drafted": 74
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "copy",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ecf827230c81d32c3b73c3056d36e1773fe3d50ecd4d515b153ce942e235506",
+   "prompt": 35,
+   "cached": 34,
+   "tokens": 64,
+   "accepted": 36,
+   "drafted": 100
+  },
+  {
+   "kind": "repeat",
+   "key": [
+    "copy",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "997025402c17101b2b822a8e50e51f032e47f0ae4cd88618f065d42f5fa0a025",
+   "prompt": 35,
+   "cached": 34,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 66
+  },
+  {
+   "kind": "other-seed",
+   "key": [
+    "poem",
+    "sampled"
+   ],
+   "status": 200,
+   "sha": "41f4d3e68ff7bab867d9f296997cc8850af56f98e1a7cdd6b686ae981fdd4f04",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 46,
+   "drafted": 58
+  },
+  {
+   "kind": "concurrent1",
+   "key": [
+    "poem",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 46,
+   "drafted": 63
+  },
+  {
+   "kind": "concurrent1",
+   "key": [
+    "poem",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 43,
+   "drafted": 56
+  },
+  {
+   "kind": "concurrent1",
+   "key": [
+    "poem",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent1",
+   "key": [
+    "poem",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent2",
+   "key": [
+    "poem",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 46,
+   "drafted": 63
+  },
+  {
+   "kind": "concurrent2",
+   "key": [
+    "primes",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 49,
+   "drafted": 70
+  },
+  {
+   "kind": "concurrent2",
+   "key": [
+    "poem",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 44,
+   "drafted": 52
+  },
+  {
+   "kind": "concurrent2",
+   "key": [
+    "primes",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 48,
+   "drafted": 65
+  },
+  {
+   "kind": "concurrent2",
+   "key": [
+    "poem",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent2",
+   "key": [
+    "primes",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent2",
+   "key": [
+    "poem",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent2",
+   "key": [
+    "primes",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "poem",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 44,
+   "drafted": 59
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "primes",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 48,
+   "drafted": 59
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "sky",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 72
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "count",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "12c8e55e32f4d8ebef38944743eb16b35ff1e81064db5189ff93f47240ae2d24",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 42,
+   "drafted": 58
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "poem",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 43,
+   "drafted": 49
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "primes",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 47,
+   "drafted": 62
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "sky",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 39,
+   "drafted": 83
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "count",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "8512f0863eb5df5a712c3820030ad332dee825b2ed02e7b8d5e41a7eddce2dd4",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 44,
+   "drafted": 65
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "poem",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "primes",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "sky",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "count",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "12c8e55e32f4d8ebef38944743eb16b35ff1e81064db5189ff93f47240ae2d24",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "poem",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "primes",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "sky",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent4",
+   "key": [
+    "count",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "8512f0863eb5df5a712c3820030ad332dee825b2ed02e7b8d5e41a7eddce2dd4",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "poem",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 46,
+   "drafted": 70
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "primes",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 50,
+   "drafted": 68
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "sky",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 95
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "count",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "12c8e55e32f4d8ebef38944743eb16b35ff1e81064db5189ff93f47240ae2d24",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 42,
+   "drafted": 84
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "copy",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ecf827230c81d32c3b73c3056d36e1773fe3d50ecd4d515b153ce942e235506",
+   "prompt": 35,
+   "cached": 34,
+   "tokens": 64,
+   "accepted": 36,
+   "drafted": 104
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "poem",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 46,
+   "drafted": 70
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "primes",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 50,
+   "drafted": 68
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "sky",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 95
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "poem",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 54
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "primes",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 48,
+   "drafted": 64
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "sky",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 37,
+   "drafted": 79
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "count",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "8512f0863eb5df5a712c3820030ad332dee825b2ed02e7b8d5e41a7eddce2dd4",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 44,
+   "drafted": 76
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "copy",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "997025402c17101b2b822a8e50e51f032e47f0ae4cd88618f065d42f5fa0a025",
+   "prompt": 35,
+   "cached": 34,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 65
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "poem",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 54
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "primes",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 48,
+   "drafted": 64
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "sky",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 37,
+   "drafted": 79
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "poem",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "primes",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "sky",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "count",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "12c8e55e32f4d8ebef38944743eb16b35ff1e81064db5189ff93f47240ae2d24",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "copy",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "8ecf827230c81d32c3b73c3056d36e1773fe3d50ecd4d515b153ce942e235506",
+   "prompt": 35,
+   "cached": 34,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "poem",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "primes",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "sky",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "poem",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "primes",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "sky",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "count",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "8512f0863eb5df5a712c3820030ad332dee825b2ed02e7b8d5e41a7eddce2dd4",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "copy",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "997025402c17101b2b822a8e50e51f032e47f0ae4cd88618f065d42f5fa0a025",
+   "prompt": 35,
+   "cached": 34,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "poem",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "primes",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "concurrent8",
+   "key": [
+    "sky",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "poem",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 44,
+   "drafted": 59
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "primes",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 48,
+   "drafted": 62
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "sky",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 40,
+   "drafted": 72
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "long",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "ee358b6d8eed7dc74ed31c242e230f5fce142e3102c905e3ca03d902113ed4e0",
+   "prompt": 2028,
+   "cached": 2027,
+   "tokens": 64,
+   "accepted": 38,
+   "drafted": 96
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "long",
+    "greedy",
+    true
+   ],
+   "status": 200,
+   "sha": "ee358b6d8eed7dc74ed31c242e230f5fce142e3102c905e3ca03d902113ed4e0",
+   "prompt": 2028,
+   "cached": 12,
+   "tokens": 64,
+   "accepted": 39,
+   "drafted": 86
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "poem",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 42,
+   "drafted": 52
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "primes",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 47,
+   "drafted": 62
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "sky",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 38,
+   "drafted": 81
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "long",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "0f7683095ba409b947ef0d80428d15ab9fea1b89260557d53478bd9c86f9d74b",
+   "prompt": 2028,
+   "cached": 2027,
+   "tokens": 64,
+   "accepted": 38,
+   "drafted": 72
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "long",
+    "sampled",
+    true
+   ],
+   "status": 200,
+   "sha": "0f7683095ba409b947ef0d80428d15ab9fea1b89260557d53478bd9c86f9d74b",
+   "prompt": 2028,
+   "cached": 2027,
+   "tokens": 64,
+   "accepted": 36,
+   "drafted": 61
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "poem",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "e4758459ebf03fd880b14304e7b366de2f06865b43506a144298be744c6b6a01",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "primes",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "8ff5e0c32e15c50e46487b80adbe97de80e8df981d779fac78e1a387cc3b3f6e",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "sky",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "ef9bba68be1d3e08cdeeaddd142aa108abeb0b17315be11912a9a413b885656d",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "long",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "ee358b6d8eed7dc74ed31c242e230f5fce142e3102c905e3ca03d902113ed4e0",
+   "prompt": 2028,
+   "cached": 2027,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "long",
+    "greedy",
+    false
+   ],
+   "status": 200,
+   "sha": "ee358b6d8eed7dc74ed31c242e230f5fce142e3102c905e3ca03d902113ed4e0",
+   "prompt": 2028,
+   "cached": 2027,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "poem",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "acd50d0f0f53d6ca5368f5c7d704073893b74b75b3b0e83876701e8fb2823997",
+   "prompt": 21,
+   "cached": 20,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "primes",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "267734485eaa14788cd5850659554714e4f1be7dec96a8d8bea1e1405395c00a",
+   "prompt": 25,
+   "cached": 24,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "sky",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "df5f1a8ea3959586bc696a7a6484f55cd15b13074fa3eba033cf544812188bad",
+   "prompt": 23,
+   "cached": 22,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "solo",
+   "key": [
+    "long",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "0f7683095ba409b947ef0d80428d15ab9fea1b89260557d53478bd9c86f9d74b",
+   "prompt": 2028,
+   "cached": 2027,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "mixed",
+   "key": [
+    "long",
+    "sampled",
+    false
+   ],
+   "status": 200,
+   "sha": "0f7683095ba409b947ef0d80428d15ab9fea1b89260557d53478bd9c86f9d74b",
+   "prompt": 2028,
+   "cached": 2027,
+   "tokens": 64,
+   "accepted": 0,
+   "drafted": 0
+  },
+  {
+   "kind": "overlap",
+   "peaks": [
+    2,
+    2,
+    2,
+    2,
+    4,
+    4,
+    4,
+    4,
+    8,
+    8,
+    8,
+    8,
+    4,
+    4,
+    4,
+    4
+   ]
+  }
+ ]
+}

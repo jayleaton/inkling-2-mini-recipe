@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "kind": "gate",
+ "testkit": "0.4.1",
+ "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+ "dev": false,
+ "recipe": "inkling-2-mini",
+ "hardware": "gb10x1",
+ "engine": {
+  "name": "mia",
+  "rev": "dc2ca8a1785df6ee5c8489ee7cd18e29cf7b4568",
+  "tree": "3d60c9a768042b094f753555a1baac3aff877965",
+  "series": 50
+ },
+ "target": "spark-mia-lossless",
+ "written": "2026-12-03T16:12:59Z",
+ "mock": false,
+ "results": [
+  {
+   "gate": "conformance",
+   "passed": false,
+   "line": "3 passed of drafted, repeat, concurrent, refusals, cancel; 5/5 plants red; resumed, evict not run (no fresh URL); FAIL drafted, concurrent",
+   "skipped": false,
+   "seconds": 272.048666710034
+  },
+  {
+   "gate": "hashes",
+   "passed": false,
+   "line": "5/12 equal; fibonacci-raw sampled seed 1234: got 526c91342d3fbc4a56f81d60c006d5dc44fd60fc86e2cd76c64a065f1400b321, expected 88f266a3a0ca0e73bc0d772d23ae5424eed2a08908e06a89a4b84f1f6d35a940; fibonacci-raw sampled seed 1235: got 41935f99b64873a25bc4251c5dfcc58abc9709ce2fcd85d4fadf1ccb5a31879b, expected 2411198dbc22d69e1f2630f884d2bf533783acb719149f81c266555b144975a8; fibonacci-raw sampled seed 1236: got 7d6a6a768e5163a2205e21cee144fb862d68ce899da6c396ea480f0135acb5ca, expected 77ca9609650fef15ee6be976973bd70b066b85463af8750b12954946e7973517; gpu-chat-no-think sampled seed 1234: got e94fca8eb78184cccc78635186a29169a647a702602d73ed1045eba4f608c969, expected eceb183b1e360eeaa1a8faecd2bbabd6151526e6365c6e685d7bcd47a937ee68",
+   "skipped": false,
+   "seconds": 45.118864020041656
+  },
+  {
+   "gate": "nondeterminism",
+   "passed": false,
+   "line": "16 copies of fibonacci-raw (up to 16 open at once); sampled: 7 different outputs over 8 copies",
+   "skipped": false,
+   "seconds": 23.560374716005754
+  },
+  {
+   "gate": "canary",
+   "passed": true,
+   "line": "3/3 probes",
+   "skipped": false,
+   "seconds": 3.8142167960177176
+  },
+  {
+   "gate": "mmlu",
+   "passed": true,
+   "line": "needs --mmlu",
+   "skipped": true,
+   "seconds": 0.0
+  },
+  {
+   "gate": "tools",
+   "passed": true,
+   "line": "2/2 chains",
+   "skipped": false,
+   "seconds": 6.798568153986707
+  }
+ ]
+}

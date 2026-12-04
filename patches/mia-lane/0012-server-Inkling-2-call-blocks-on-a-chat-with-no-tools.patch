@@ -1,0 +1,839 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jay Leaton <58495321+jayleaton@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 22:30:11 +0700
+Subject: [PATCH] server: Inkling 2 call blocks on a chat with no tools of its
+ own (TF_INKLING2_STRAY_CALLS)
+
+With no tools declared Inkling 2 still writes its code as a call block: a named call, or a header that holds the
+code itself. The reader dropped both, and under the compute lane, whose built-in is then the chat's one tool, a call
+to another name went out to a client that declared none. With the switch on, a chat whose client declared no tools:
+
+- under the lane: a code call to another name (execute_code, code, ipython, a shell name carrying Python) and a
+  header holding Python become the built-in's call and run in the sandbox; a call to any other tool, or a shell
+  command, gets a tool error naming the one tool, and the reply goes on;
+- with no tool at all (the lane unarmed): the code comes back in content as a fenced python or bash block, and a
+  call without code as text under a one-line note.
+
+The code reading (code keys, tool names, the Python first-line test and the bare-call print) follows professorpalmer's
+stray-call rescue in Mia's AI Lab's recipe (its patch 0050). A chat that declares its own tools is read as before.
+Unset, every request and reply are as before.
+
+Ported onto Mia's v3.5 base, whose 0050 already owns TF_INKLING2_STRAY_CALLS
+(unset or 1 on, 0 off) and reads stray blocks on a request with no tools
+into content. One switch, read by both: hers is unchanged for every value,
+and with the lane off it is the whole behaviour. This patch adds only its
+lane mode, on Mia's reader (inkling_reply.zig, Options.lane): with the
+switch at 1, on a chat whose one tool is the lane's built-in, a code call
+to another name or a header holding Python becomes the built-in's call, and
+any other tool's call or a shell command leaves the content for the lane's
+tool error. Unset or blank, the lane's chats read as before, as this patch
+left them. Its own rescue mode (no tools) is Mia's 0050 here. The switch is
+registered once (0 or 1, blank as unset); runtime.stray_calls counts the
+lane-mode blocks.
+---
+ zig/src/platform/environment.zig       |   1 +
+ zig/src/platform/environment_test.zig  |   2 +
+ zig/src/server/chat_generation.zig     |   1 +
+ zig/src/server/chat_inkling.zig        |  13 +-
+ zig/src/server/cli.zig                 |   2 +-
+ zig/src/server/compute_call_errors.zig |  48 ++++--
+ zig/src/server/compute_segments.zig    |  15 +-
+ zig/src/server/compute_stray_test.zig  |  89 ++++++++++
+ zig/src/server/inkling2_stray.zig      | 227 +++++++++++++++++++++++++
+ zig/src/server/inkling2_stray_test.zig |  89 ++++++++++
+ zig/src/server/inkling_reply.zig       |  31 +++-
+ zig/src/server/kimi_reply.zig          |   1 +
+ zig/src/server/root.zig                |   2 +
+ zig/src/server/server.zig              |   3 +
+ 14 files changed, 506 insertions(+), 18 deletions(-)
+ create mode 100644 zig/src/server/compute_stray_test.zig
+ create mode 100644 zig/src/server/inkling2_stray.zig
+ create mode 100644 zig/src/server/inkling2_stray_test.zig
+
+diff --git a/zig/src/platform/environment.zig b/zig/src/platform/environment.zig
+index 2d9117e4e4..8095463be7 100644
+--- a/zig/src/platform/environment.zig
++++ b/zig/src/platform/environment.zig
+@@ -42,6 +42,7 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_FLASHNEXT_BATCH_DRAWS", .scope = .cuda, .kind = .flag, .blank_default = false, .forms = "0 or 1 (0 restores per-stream Flash Next row draws; default 1)" },
+     .{ .name = "TF_STARTUP_RECEIPT", .scope = .common, .kind = .flag, .forms = "0 or 1 (opt-in startup and first completion receipts)" },
+     .{ .name = "TF_SHARED_PRICE_LOG", .scope = .common, .kind = .flag, .forms = "0 or 1 (1 logs the shared plain price, a line a round)" },
++    .{ .name = "TF_INKLING2_STRAY_CALLS", .scope = .common, .kind = .flag, .forms = "0 or 1 (0 turns off Inkling 2's stray-call reading on a request with no tools; unset or 1: on, and 1 also reads a compute lane chat's call blocks for the lane)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 declares the built-in tool in one line; unset: the full description)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_DEFAULT", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 offers the built-in tool to every thinking chat with room for a call, its calls unseen; unset: only to a request that lists code_interpreter)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", .scope = .common, .kind = .u32, .min = 1, .max = 1024, .blank_default = false, .forms = "a whole count of built-in calls a reply runs, from 1 to 1024 (unset: 8)" },
+diff --git a/zig/src/platform/environment_test.zig b/zig/src/platform/environment_test.zig
+index cde9903680..b644ef2855 100644
+--- a/zig/src/platform/environment_test.zig
++++ b/zig/src/platform/environment_test.zig
+@@ -55,6 +55,8 @@ const valid = [_]Case{
+     .{ .name = "TENSORFOLD_TOOL_ID_KEY_FILE", .raw = "/etc/tensorfold/tool id.key", .n = 0 },
+     .{ .name = "TF_STARTUP_RECEIPT", .raw = "0", .n = 0 },
+     .{ .name = "TF_STARTUP_RECEIPT", .raw = "1", .n = 1 },
++    .{ .name = "TF_INKLING2_STRAY_CALLS", .raw = "0", .n = 0 },
++    .{ .name = "TF_INKLING2_STRAY_CALLS", .raw = "1", .n = 1 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL", .raw = "0", .n = 0 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL", .raw = "1", .n = 1 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_DEFAULT", .raw = "0", .n = 0 },
+diff --git a/zig/src/server/chat_generation.zig b/zig/src/server/chat_generation.zig
+index 53b6093b3d..1f1c2a6534 100644
+--- a/zig/src/server/chat_generation.zig
++++ b/zig/src/server/chat_generation.zig
+@@ -433,6 +433,7 @@ pub const Generation = struct {
+             try runtime.put(a, "loop", .{ .object = loop_field });
+         }
+         if (recovered) try runtime.put(a, "reasoning_recovered", .{ .bool = true });
++        if (native) |n| if (n.stray_calls > 0) try runtime.put(a, "stray_calls", try json.intValue(a, n.stray_calls));
+         const s = m.stats;
+         const spec = try json.newObject(a);
+         try spec.put(a, "rounds", try json.intValue(a, s.rounds));
+diff --git a/zig/src/server/chat_inkling.zig b/zig/src/server/chat_inkling.zig
+index dbf176659a..55f3a4096b 100644
+--- a/zig/src/server/chat_inkling.zig
++++ b/zig/src/server/chat_inkling.zig
+@@ -11,7 +11,8 @@ const log = @import("log.zig");
+ pub fn read(g: anytype, ids: []const u32, finished: bool) std.mem.Allocator.Error!Result {
+     const raw = try g.srv.text.decode(g.a, ids);
+     if (!g.chat) return .{ .content = g.stops.visible(raw, !finished), .reasoning = "", .calls = null, .reasoning_tokens = 0 };
+-    const r = try split.splitWith(g.a, raw, finished, g.tools, .{ .stray = split.strayOn() and !g.tools_declared, .call_errors = callErrors(g) }); // the request's tools, narrowed by tool_choice
++    const r = try split.splitWith(g.a, raw, finished, g.tools, .{ .stray = split.strayOn() and !g.tools_declared, .call_errors = callErrors(g), .lane = lane(g) }); // the request's tools, narrowed by tool_choice
++    if (finished and r.lane > 0) log.line("inkling2: {d} call block(s) on a chat with no tools of its own read by TF_INKLING2_STRAY_CALLS", .{r.lane});
+     if (finished and r.stray > 0) log.line("inkling2: a reply on a request with no tools wrote {d} tool-call block(s); returned in content as a fenced block or a noted call (TF_INKLING2_STRAY_CALLS=0: as before)", .{r.stray});
+     var calls: ?[]Value = null; // a raw completion stays unsplit above; a reply a stop string ended keeps no calls
+     if (r.calls.len > 0 and g.stops.matched(raw) == null) {
+@@ -32,6 +33,7 @@ pub fn read(g: anytype, ids: []const u32, finished: bool) std.mem.Allocator.Erro
+         .reasoning = g.stops.visible(r.reasoning, !finished),
+         .calls = calls,
+         .reasoning_tokens = split.thinkingTokens(g.srv.text, ids),
++        .stray_calls = r.lane,
+     };
+ }
+ 
+@@ -45,11 +47,18 @@ fn callErrors(g: anytype) ?[]const u8 {
+     return null;
+ }
+ 
++/// TF_INKLING2_STRAY_CALLS=1 on a chat whose one tool is the compute lane's built-in (inkling2_stray.zig).
++fn lane(g: anytype) bool {
++    // a test's stand-in server has no switch
++    const on = if (comptime @hasField(@TypeOf(g.srv.*), "stray_calls")) g.srv.stray_calls else false;
++    return @import("inkling2_stray.zig").lane(on, g.tools);
++}
++
+ /// A streamed reply's new reasoning and content, split only past the text the last step read; calls wait.
+ pub fn stream(g: anytype, sink: chat.Sink) chat.Failure!void {
+     const all = g.visible.text.items; // the reply's decode so far, append-only (chat_generation.zig decodes it)
+     if (!g.chat) return @import("chat_kimi.zig").emitDeltas(g, sink, .{ .content = g.stops.visible(all, true), .reasoning = "", .calls = null, .reasoning_tokens = 0 }, true);
+-    if (g.inkling == null) g.inkling = .{ .a = g.a, .offered = g.tools, .render_stray = split.strayOn() and !g.tools_declared, .call_errors = callErrors(g) };
++    if (g.inkling == null) g.inkling = .{ .a = g.a, .offered = g.tools, .render_stray = split.strayOn() and !g.tools_declared, .call_errors = callErrors(g), .lane = lane(g) };
+     const s = &g.inkling.?;
+     try s.feed(all, true);
+     const r = try s.result(all, false);
+diff --git a/zig/src/server/cli.zig b/zig/src/server/cli.zig
+index cb47e81c55..b028fb85df 100644
+--- a/zig/src/server/cli.zig
++++ b/zig/src/server/cli.zig
+@@ -168,7 +168,7 @@ pub const flags = [_]Flag{
+ };
+ 
+ /// The variables this binary honours as the Python engine does, then the CUDA build's or the Metal build's.
+-pub const env = [_][]const u8{ "TENSORFOLD_API_KEY", "TENSORFOLD_NO_LIVE", "TENSORFOLD_SEED_SALT", "TENSORFOLD_REQUEST_LOG", "TENSORFOLD_REQUEST_JOURNAL", "TENSORFOLD_TOOL_ID_KEY_FILE", "TENSORFOLD_PHASE_METRICS", "TENSORFOLD_LIBPDFIUM", "TENSORFOLD_MAX_PDF_PAGES", "TENSORFOLD_DEVICE_CHECK", "HF_HOME", "HF_HUB_CACHE", "BRAVE_SEARCH_API_KEY", "TF_INKLING2_COMPUTE_LANE", "TF_COMPUTE_LANE", "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS", "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS", "TF_INKLING2_COMPUTE_LANE_STATE", "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", "TF_INKLING2_COMPUTE_LANE_DEFAULT", "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL" } ++
++pub const env = [_][]const u8{ "TENSORFOLD_API_KEY", "TENSORFOLD_NO_LIVE", "TENSORFOLD_SEED_SALT", "TENSORFOLD_REQUEST_LOG", "TENSORFOLD_REQUEST_JOURNAL", "TENSORFOLD_TOOL_ID_KEY_FILE", "TENSORFOLD_PHASE_METRICS", "TENSORFOLD_LIBPDFIUM", "TENSORFOLD_MAX_PDF_PAGES", "TENSORFOLD_DEVICE_CHECK", "HF_HOME", "HF_HUB_CACHE", "BRAVE_SEARCH_API_KEY", "TF_INKLING2_COMPUTE_LANE", "TF_COMPUTE_LANE", "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS", "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS", "TF_INKLING2_COMPUTE_LANE_STATE", "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", "TF_INKLING2_COMPUTE_LANE_DEFAULT", "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL", "TF_INKLING2_STRAY_CALLS" } ++
+     (if (cuda_build) [_][]const u8{ "TF_CUDA_DEVICE", "TF_CUDA_SEGMENTS", "TENSORFOLD_CUDA_KERNELS", "TENSORFOLD_MEMORY_RESERVE_GIB", "TENSORFOLD_CUDA_MEMORY_LIMIT_GB", "TENSORFOLD_P2P_DIAGNOSTICS", "TENSORFOLD_P2P_PROBE" } else [_][]const u8{}) ++
+     (if (builtin.os.tag == .macos) [_][]const u8{"TF_Q27_PROFILE"} else [_][]const u8{});
+ pub const Args = struct {
+diff --git a/zig/src/server/compute_call_errors.zig b/zig/src/server/compute_call_errors.zig
+index 493cc05150..95cae18b0c 100644
+--- a/zig/src/server/compute_call_errors.zig
++++ b/zig/src/server/compute_call_errors.zig
+@@ -6,8 +6,8 @@ const lane = @import("engine_api").compute_lane;
+ const Value = json.Value;
+ const Allocator = std.mem.Allocator;
+ 
+-/// Why the segment's closing call block, written to the built-in tool, is not a call; null when it is or is none.
+-pub fn broken(a: Allocator, text: anytype, ids: []const u32) Allocator.Error!?[]const u8 {
++/// The segment's closing call block: its header's name ids and its payload ids; null when it ends on none.
++fn closing(text: anytype, ids: []const u32) ?struct { name: []const u32, payload: []const u32 } {
+     const model = text.tokenId("<|message_model|>") orelse return null;
+     const invoke = text.tokenId("<|content_invoke_tool_json|>") orelse return null;
+     const end = text.tokenId("<|end_message|>") orelse return null;
+@@ -16,9 +16,15 @@ pub fn broken(a: Allocator, text: anytype, ids: []const u32) Allocator.Error!?[]
+     const at = std.mem.lastIndexOfScalar(u32, ids, invoke) orelse return null;
+     const head = std.mem.lastIndexOfScalar(u32, ids[0..at], model) orelse return null;
+     if (std.mem.indexOfScalar(u32, ids[at + 1 ..], end) != ids.len - at - 2) return null;
+-    const name = try text.decode(a, ids[head + 1 .. at]);
++    return .{ .name = ids[head + 1 .. at], .payload = ids[at + 1 .. ids.len - 1] };
++}
++
++/// Why the segment's closing call block, written to the built-in tool, is not a call; null when it is or is none.
++pub fn broken(a: Allocator, text: anytype, ids: []const u32) Allocator.Error!?[]const u8 {
++    const block = closing(text, ids) orelse return null;
++    const name = try text.decode(a, block.name);
+     if (!std.mem.eql(u8, std.mem.trim(u8, name, " \t\r\n"), turns.name)) return null;
+-    const doc = switch (try json.parse(a, try text.decode(a, ids[at + 1 .. ids.len - 1]))) {
++    const doc = switch (try json.parse(a, try text.decode(a, block.payload))) {
+         .ok => |v| v,
+         .err => |why| return try std.fmt.allocPrint(a, "its JSON does not parse ({s})", .{why}),
+     };
+@@ -27,12 +33,23 @@ pub fn broken(a: Allocator, text: anytype, ids: []const u32) Allocator.Error!?[]
+     return null;
+ }
+ 
+-/// The call turn's stand-in for the broken call: the built-in tool, no arguments.
+-pub fn placeholder(a: Allocator) Allocator.Error![]Value {
+-    const call = switch (try json.parse(a, "{\"id\":\"call_0\",\"type\":\"function\",\"function\":{\"name\":\"python\",\"arguments\":\"{}\"}}")) {
++/// STRAY: the closing call block, on a chat whose one tool is the built-in, to a tool it does not have: its name.
++pub fn stray(a: Allocator, text: anytype, ids: []const u32) Allocator.Error!?Stray {
++    const block = closing(text, ids) orelse return null;
++    const slot = try text.decode(a, block.name);
++    if (std.mem.eql(u8, std.mem.trim(u8, slot, " \t\r\n"), turns.name)) return null; // CALL_ERRORS' block
++    return try @import("inkling2_stray.zig").refused(a, slot, try text.decode(a, block.payload));
++}
++
++pub const Stray = @import("inkling2_stray.zig").Refused;
++
++/// The call turn's stand-in for the broken call: the tool it named (the built-in for CALL_ERRORS), no arguments.
++pub fn placeholder(a: Allocator, name: []const u8) Allocator.Error![]Value {
++    const call = switch (try json.parse(a, "{\"id\":\"call_0\",\"type\":\"function\",\"function\":{\"arguments\":\"{}\"}}")) {
+         .ok => |v| v,
+         .err => unreachable,
+     };
++    try call.get("function").?.object.put(a, "name", .{ .string = name });
+     const out = try a.alloc(Value, 1);
+     out[0] = call;
+     return out;
+@@ -40,13 +57,24 @@ pub fn placeholder(a: Allocator) Allocator.Error![]Value {
+ 
+ /// The broken call's report: counted against the call cap (past it, the cap's note), its output the error.
+ pub fn reports(a: Allocator, why: []const u8, cfg: lane.Config, ran: *u32) Allocator.Error![]Value {
+-    const output = if (ran.* >= cfg.max_calls) turns.limit_note else try std.fmt.allocPrint(a, "[the call did not run: {s}. Call python again with {{\"code\": \"<source>\"}} as its arguments, the source one JSON string]", .{why});
++    const fix = try std.fmt.allocPrint(a, "[the call did not run: {s}. Call python again with {{\"code\": \"<source>\"}} as its arguments, the source one JSON string]", .{why});
++    return report(a, turns.name, fix, "malformed", cfg, ran);
++}
++
++/// STRAY: a call to a tool the chat does not have, answered as a client with only the built-in would answer it.
++pub fn strayReports(a: Allocator, s: Stray, cfg: lane.Config, ran: *u32) Allocator.Error![]Value {
++    const fix = try std.fmt.allocPrint(a, "[the call did not run: {s}. Call python with {{\"code\": \"<source>\"}}, or answer without a tool]", .{s.why});
++    return report(a, s.name, fix, "stray", cfg, ran);
++}
++
++fn report(a: Allocator, name: []const u8, fix: []const u8, status: []const u8, cfg: lane.Config, ran: *u32) Allocator.Error![]Value {
++    const output = if (ran.* >= cfg.max_calls) turns.limit_note else fix;
+     if (ran.* < cfg.max_calls) ran.* += 1;
+     const r = try json.newObject(a);
+-    try r.put(a, "name", .{ .string = turns.name });
++    try r.put(a, "name", .{ .string = name });
+     try r.put(a, "id", .{ .string = "call_0" });
+     try r.put(a, "code", .{ .string = "" });
+-    try r.put(a, "status", .{ .string = "malformed" });
++    try r.put(a, "status", .{ .string = status });
+     try r.put(a, "exit_code", .null);
+     try r.put(a, "exec_ms", .{ .float = 0 });
+     try r.put(a, "output", .{ .string = output });
+diff --git a/zig/src/server/compute_segments.zig b/zig/src/server/compute_segments.zig
+index 9d7a9e740b..2b46512106 100644
+--- a/zig/src/server/compute_segments.zig
++++ b/zig/src/server/compute_segments.zig
+@@ -48,14 +48,18 @@ pub fn rest(first: *Generation, cx: *Cx, p: chat.Prepared, filter: *turns.Filter
+         const answer = try segmentAnswer(g);
+         var calls = builtInOnly(answer.calls);
+         // CALL_ERRORS: a built-in call block whose JSON is broken gets a tool error, as a client would answer it
+-        const why = if (answer.calls == null and cfg.call_errors) try call_errors.broken(a, srv.text, reply_text.stripTrailing(g.collected.items, srv.eos)) else null;
+-        if (why != null) calls = try call_errors.placeholder(a);
++        const ids = reply_text.stripTrailing(g.collected.items, srv.eos);
++        const why = if (answer.calls == null and cfg.call_errors) try call_errors.broken(a, srv.text, ids) else null;
++        if (why != null) calls = try call_errors.placeholder(a, turns.name);
++        // STRAY: a call, on a chat whose one tool is the built-in, to a tool it does not have gets a tool error
++        const unknown = if (answer.calls == null and why == null and strayLane(srv, p)) try call_errors.stray(a, srv.text, ids) else null;
++        if (unknown) |u| calls = try call_errors.placeholder(a, u.name);
+         var plan: ?[]const u32 = null;
+         var assistant: Value = .null;
+         var reports: []Value = &.{};
+         if (calls.len > 0 and used + answer_room < p.request.max_tokens) {
+             assistant = try assistantTurn(a, answer.prose, answer.reasoning, calls);
+-            reports = if (why) |w| try call_errors.reports(a, w, cfg, &run_calls) else try runAll(a, srv, cfg, calls, &run_calls, &m.ran, &m.kept, gone);
++            reports = if (why) |w| try call_errors.reports(a, w, cfg, &run_calls) else if (unknown) |u| try call_errors.strayReports(a, u, cfg, &run_calls) else try runAll(a, srv, cfg, calls, &run_calls, &m.ran, &m.kept, gone);
+             plan = try suffix(srv, cx, p, &m.history, assistant, calls, reports);
+             if (plan) |s| if (used + s.len + answer_room > p.request.max_tokens) {
+                 plan = null;
+@@ -101,6 +105,11 @@ fn next(g: *Generation, inserted: []const u32, left: usize) chat.Failure!*Genera
+     return n;
+ }
+ 
++/// Whether the reply's chat lists no tool but the built-in, with TF_INKLING2_STRAY_CALLS=1 (inkling2_stray.zig).
++fn strayLane(srv: *const Server, p: chat.Prepared) bool {
++    return @import("inkling2_stray.zig").lane(srv.stray_calls, p.input.tools);
++}
++
+ /// The segment's calls when every one is the built-in tool's (a client's call ends the reply for its client).
+ fn builtInOnly(calls: ?[]Value) []Value {
+     const all = calls orelse return &.{};
+diff --git a/zig/src/server/compute_stray_test.zig b/zig/src/server/compute_stray_test.zig
+new file mode 100644
+index 0000000000..27cf24bf85
+--- /dev/null
++++ b/zig/src/server/compute_stray_test.zig
+@@ -0,0 +1,89 @@
++//! TF_INKLING2_STRAY_CALLS through the chat route: a chat whose one tool is the lane's, the model calling another.
++const std = @import("std");
++const json = @import("json");
++const api = @import("engine_api");
++const HfText = @import("hf_text.zig").HfText;
++const h = @import("compute_lane_http_test.zig");
++const tf = @import("control_tokens_fixture.zig");
++const lane = api.compute_lane;
++const t = std.testing;
++const Allocator = std.mem.Allocator;
++
++const python = "/usr/bin/python3";
++
++/// One lane reply whose first segment calls `name` with `payload`, then answers; `tools` as the client sent them.
++fn run(a: Allocator, name: []const u8, payload: []const u8, tools: []const u8, on: bool) !struct { json.Value, usize } {
++    var tmp, const eos = try h.inklingFixture(a);
++    defer tmp.deinit();
++    var problem: []const u8 = "";
++    const hf = try HfText.load(a, t.io, tmp.path, null, a, &problem);
++    defer hf.deinit();
++    const text = hf.text();
++    const model, const invoke, const end, const said = .{ text.tokenId("<|message_model|>").?, text.tokenId("<|content_invoke_tool_json|>").?, text.tokenId("<|end_message|>").?, text.tokenId("<|content_text|>").? };
++    const call = try std.mem.concat(a, u32, &.{ &.{model}, try text.encodePlain(a, name), &.{invoke}, try text.encodePlain(a, payload), &.{ end, eos } });
++    const answer = try std.mem.concat(a, u32, &.{ &.{ model, said }, try text.encodePlain(a, "It is 42."), &.{ end, eos } });
++    var script: h.Script = .{ .a = a, .call = call, .answer = answer };
++    const srv = try @import("server.zig").Server.init(a, t.io, script.engine(), text, .{ .served_name = "m", .model_ids = &.{"m"}, .enable_thinking = false, .use_drafts = false }, null);
++    defer srv.deinit();
++    const cfg: lane.Config = .{ .python = python };
++    srv.info.compute = cfg;
++    srv.compute = lane.Pool.init(cfg, &.{ "/bin/sh", "-c", "exec \"$0\" -I -B -u -c \"$1\"", python, lane.runner.runner });
++    srv.stray_calls = on;
++    var reply: h.Reply = .{ .a = a };
++    var conn = try @import("http_conn.zig").Conn.init(a, -1, "fixture");
++    defer conn.deinit();
++    const body = try json.newObject(a);
++    try body.put(a, "model", .{ .string = "m" });
++    try body.put(a, "max_tokens", try json.intValue(a, 400));
++    try body.put(a, "messages", try tf.messages(a, "What is 6*7?"));
++    try body.put(a, "tools", try h.obj(a, tools));
++    @import("openai.zig").run(srv, a, reply.out(), .{ .conn = &conn }, true, .{ .object = body });
++    try t.expectEqual(@as(u16, 200), reply.code);
++    return .{ reply.body, script.resumes.items.len };
++}
++
++fn report(reply: json.Value) json.Value {
++    return reply.get("tensorfold").?.get("compute").?.get("calls").?.array[0];
++}
++
++fn message(reply: json.Value) json.Value {
++    return reply.get("choices").?.array[0].get("message").?;
++}
++
++const lane_only = "[{\"type\":\"code_interpreter\"}]";
++
++test "compute lane: STRAY runs a code call to another name in the sandbox when the lane is the chat's one tool" {
++    var arena = std.heap.ArenaAllocator.init(t.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    std.Io.Dir.accessAbsolute(t.io, python, .{}) catch return error.SkipZigTest;
++    const payload = "{\"name\":\"execute_code\",\"args\":{\"code\":\"print(6*7)\"}}";
++    const on, const resumed = try run(a, "execute_code", payload, lane_only, true);
++    try t.expectEqual(@as(usize, 2), resumed);
++    try t.expectEqualStrings("42", report(on).strField("output").?);
++    try t.expectEqualStrings("It is 42.", message(on).strField("content").?);
++    try t.expect(message(on).get("tool_calls") == null);
++    // off, Mia's reader keeps a block that calls no offered tool as content, and nothing runs
++    const off, const off_resumes = try run(a, "execute_code", payload, lane_only, false);
++    try t.expectEqual(@as(usize, 1), off_resumes);
++    try t.expect(message(off).get("tool_calls") == null);
++    try t.expectEqualStrings(payload, message(off).strField("content").?);
++}
++
++test "compute lane: STRAY answers a call to a tool the chat does not have with a tool error, and the reply goes on" {
++    var arena = std.heap.ArenaAllocator.init(t.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    std.Io.Dir.accessAbsolute(t.io, python, .{}) catch return error.SkipZigTest;
++    const on, const resumed = try run(a, "write", "{\"name\":\"write\",\"args\":{\"content\":\"x\"}}", lane_only, true);
++    try t.expectEqual(@as(usize, 2), resumed);
++    try t.expectEqualStrings("stray", report(on).strField("status").?);
++    try t.expectEqualStrings("write", report(on).strField("name").?);
++    try t.expect(std.mem.startsWith(u8, report(on).strField("output").?, "[the call did not run: this chat has no tool `write`"));
++    try t.expectEqualStrings("It is 42.", message(on).strField("content").?);
++    // a client that declares its own function is read as before, switch or not: no tool error, nothing runs
++    const own = "[{\"type\":\"function\",\"function\":{\"name\":\"lookup\",\"parameters\":{\"type\":\"object\"}}},{\"type\":\"code_interpreter\"}]";
++    const kept, const kept_resumes = try run(a, "write", "{\"name\":\"write\",\"args\":{\"content\":\"x\"}}", own, true);
++    try t.expectEqual(@as(usize, 1), kept_resumes);
++    try t.expect(kept.get("tensorfold").?.get("compute") == null);
++}
+diff --git a/zig/src/server/inkling2_stray.zig b/zig/src/server/inkling2_stray.zig
+new file mode 100644
+index 0000000000..f243a54d60
+--- /dev/null
++++ b/zig/src/server/inkling2_stray.zig
+@@ -0,0 +1,227 @@
++//! Inkling 2 call blocks on a chat whose one tool is the lane's built-in, at TF_INKLING2_STRAY_CALLS=1 (0050's switch).
++const std = @import("std");
++const json = @import("json");
++const turns = @import("compute_turns.zig");
++const Allocator = std.mem.Allocator;
++const Value = json.Value;
++
++/// The lane's built-in tool, whose call a stray block becomes.
++pub const builtin = turns.name;
++
++/// TF_INKLING2_STRAY_CALLS=1 at boot (server.zig): unset, blank or 0 leave the lane's chats as before.
++pub fn on() error{InvalidEnvironment}!bool {
++    return @import("sys").environment.read(bool, "TF_INKLING2_STRAY_CALLS", false);
++}
++
++/// Whether the reader takes a chat's blocks for the lane: the switch at 1 and every tool the lane's built-in.
++pub fn lane(switch_on: bool, tools: []const Value) bool {
++    if (!switch_on or tools.len == 0) return false;
++    for (tools) |t| if (!turns.isBuiltIn(t)) return false;
++    return true;
++}
++
++/// What the reader does with a block: as before, the built-in's call with this code, or refused (the lane answers it).
++pub const Outcome = union(enum) { keep, call: []const u8, refuse };
++
++const code_keys = [_][]const u8{ "code", "python", "script", "source", "command", "cmd", "input" };
++const python_names = [_][]const u8{
++    "python",   "python3",    "ipython",     "py",   "code",    "code_block", "code_interpreter", "execute_code",
++    "run_code", "run_python", "python_exec", "exec", "execute", "jupyter",    "repl",
++};
++const shell_names = [_][]const u8{
++    "bash", "shell", "sh", "zsh", "terminal", "run_shell_command", "shell_command", "run_command", "execute_command",
++};
++
++fn among(list: []const []const u8, s: []const u8) bool {
++    for (list) |x| if (std.ascii.eqlIgnoreCase(x, s)) return true;
++    return false;
++}
++
++/// A named call block on a lane chat: `slot` is the header text before its JSON tag, `payload` the JSON (whole or not).
++pub fn named(a: Allocator, slot: []const u8, payload: []const u8) Allocator.Error!Outcome {
++    var tool = std.mem.trim(u8, slot, " \t\r\n");
++    if (!identifier(tool)) tool = (try stringAfter(a, payload, "name")) orelse "";
++    // the built-in's own calls are the lane's as before (CALL_ERRORS answers a broken one)
++    if (std.mem.eql(u8, tool, turns.name)) return .keep;
++    const code_tool = among(&python_names, tool) or among(&shell_names, tool);
++    const found = (try strict(a, payload, code_tool)) orelse try lenient(a, payload);
++    if (found) |f| if (usable(f, code_tool)) {
++        // the sandbox runs Python only: a shell command is refused, and the lane's tool error says so
++        return if (std.mem.eql(u8, language(tool, f), "python")) .{ .call = f.code } else .refuse;
++    };
++    return .refuse;
++}
++
++/// A call the lane refused (`named` gave .refuse): the tool it named and why it did not run.
++pub const Refused = struct { name: []const u8, why: []const u8 };
++
++pub fn refused(a: Allocator, slot: []const u8, payload: []const u8) Allocator.Error!Refused {
++    var tool = std.mem.trim(u8, slot, " \t\r\n");
++    if (!identifier(tool)) tool = (try stringAfter(a, payload, "name")) orelse "";
++    const one = "the one tool here is python, which runs Python 3 code";
++    if (tool.len == 0) return .{ .name = "tool", .why = "this chat has no such tool; " ++ one };
++    const why = if (among(&shell_names, tool))
++        try std.fmt.allocPrint(a, "`{s}` is not a tool here and shell commands do not run; " ++ one, .{tool})
++    else
++        try std.fmt.allocPrint(a, "this chat has no tool `{s}`; " ++ one, .{tool});
++    return .{ .name = tool, .why = why };
++}
++
++/// A model block with no content tag on a lane chat, `text` its header: Python there is the built-in's code; null: not.
++pub fn header(a: Allocator, text: []const u8) Allocator.Error!?[]const u8 {
++    var body = std.mem.trim(u8, text, " \t\r\n");
++    // a tool's name alone on the first line ("python", "code"): the slot, then the code
++    const nl = std.mem.indexOfScalar(u8, body, '\n');
++    if (nl) |at| if (among(&python_names, std.mem.trim(u8, body[0..at], " \t\r"))) {
++        body = std.mem.trim(u8, body[at + 1 ..], " \t\r\n");
++    };
++    body = unfenced(body);
++    if (body.len == 0 or std.mem.indexOf(u8, body, "```") != null or !looksPython(body)) return null;
++    // a lone call is a REPL line whose value the model expects back; a script shows it only printed
++    return if (bareCall(body)) try std.mem.concat(a, u8, &.{ "print(", body, ")" }) else body;
++}
++
++/// `body` without one fence around it: an opening "```python" line, a lone closing "```", or both.
++fn unfenced(body: []const u8) []const u8 {
++    var b = body;
++    if (std.mem.startsWith(u8, b, "```")) {
++        const eol = std.mem.indexOfScalar(u8, b, '\n') orelse return b;
++        b = std.mem.trimStart(u8, b[eol + 1 ..], "\r\n");
++    }
++    if (std.mem.count(u8, b, "```") == 1 and std.mem.endsWith(u8, b, "```")) {
++        b = std.mem.trimEnd(u8, b[0 .. b.len - 3], " \t\r\n");
++    }
++    return b;
++}
++
++/// The built-in tool's arguments with `code` as its one argument, as a call's JSON text.
++pub fn arguments(a: Allocator, code: []const u8) Allocator.Error![]const u8 {
++    const args = try json.newObject(a);
++    try args.put(a, "code", .{ .string = code });
++    return json.stringify(a, .{ .object = args }, .{ .ascii = false, .compact = true });
++}
++
++const Found = struct { key: []const u8, code: []const u8, lang: ?[]const u8 = null };
++
++/// Code worth running: some text, under a code-named key, or any key of a code tool ("input" alone is too vague).
++fn usable(f: Found, code_tool: bool) bool {
++    return std.mem.trim(u8, f.code, " \t\r\n").len > 0 and (code_tool or !std.mem.eql(u8, f.key, "input"));
++}
++
++fn language(tool: []const u8, f: Found) []const u8 {
++    if (f.lang) |l| {
++        if (among(&.{ "python", "py", "python3" }, l)) return "python";
++        if (among(&.{ "bash", "sh", "shell", "zsh" }, l)) return "bash";
++    }
++    if (among(&python_names, tool)) return "python";
++    const shell = among(&shell_names, tool) or std.mem.eql(u8, f.key, "command") or std.mem.eql(u8, f.key, "cmd");
++    // a shell call often carries Python (the model's channel, not its language): it runs only as Python
++    return if (shell and !looksPython(std.mem.trim(u8, f.code, " \t\r\n"))) "bash" else "python";
++}
++
++/// `{"name": .., "args": {..}}` as JSON: the first code-named string argument, or a code tool's only one.
++fn strict(a: Allocator, payload: []const u8, code_tool: bool) Allocator.Error!?Found {
++    const doc = switch (try json.parse(a, payload)) {
++        .ok => |v| v,
++        .err => return null,
++    };
++    const args = doc.get("args") orelse return null;
++    if (args != .object) return null;
++    const lang = args.strField("language");
++    for (code_keys) |k| if (args.strField(k)) |v| return .{ .key = k, .code = v, .lang = lang };
++    if (code_tool and args.object.count() == 1) if (args.object.values()[0] == .string) {
++        return .{ .key = "", .code = args.object.values()[0].string, .lang = lang };
++    };
++    return null;
++}
++
++/// A payload that is not JSON (cut or mis-sampled): the first code-named string member a scan finds.
++fn lenient(a: Allocator, payload: []const u8) Allocator.Error!?Found {
++    const lang = try stringAfter(a, payload, "language");
++    for (code_keys) |k| if (try stringAfter(a, payload, k)) |v| return .{ .key = k, .code = v, .lang = lang };
++    return null;
++}
++
++/// The JSON string after the first `"key"` and a colon in `s`, decoded; null when there is none.
++fn stringAfter(a: Allocator, s: []const u8, key: []const u8) Allocator.Error!?[]const u8 {
++    const quoted = try std.mem.concat(a, u8, &.{ "\"", key, "\"" });
++    var from: usize = 0;
++    while (std.mem.indexOfPos(u8, s, from, quoted)) |at| {
++        from = at + quoted.len;
++        var i = from;
++        while (i < s.len and std.ascii.isWhitespace(s[i])) i += 1;
++        if (i >= s.len or s[i] != ':') continue;
++        i += 1;
++        while (i < s.len and std.ascii.isWhitespace(s[i])) i += 1;
++        if (i >= s.len or s[i] != '"') continue;
++        var j = i + 1;
++        while (j < s.len and s[j] != '"') j += if (s[j] == '\\') 2 else 1;
++        if (j >= s.len) return null;
++        return switch (try json.parse(a, s[i .. j + 1])) {
++            .ok => |v| if (v == .string) v.string else null,
++            .err => null,
++        };
++    }
++    return null;
++}
++
++fn identifier(s: []const u8) bool {
++    if (s.len == 0 or !(std.ascii.isAlphabetic(s[0]) or s[0] == '_')) return false;
++    for (s) |c| if (!(std.ascii.isAlphanumeric(c) or c == '_' or c == '-' or c == '.')) return false;
++    return true;
++}
++
++/// The end of a dotted name `a.b_c.d` at the start of `s` (0 when there is none).
++fn dotted(s: []const u8) usize {
++    var i: usize = 0;
++    while (true) {
++        if (i >= s.len or !(std.ascii.isAlphabetic(s[i]) or s[i] == '_')) {
++            return if (i > 0 and s[i - 1] == '.') i - 1 else i;
++        }
++        while (i < s.len and (std.ascii.isAlphanumeric(s[i]) or s[i] == '_')) i += 1;
++        if (i < s.len and s[i] == '.') i += 1 else return i;
++    }
++}
++
++/// Whether text's first line reads as a Python statement: a keyword, a call, an index or an assignment.
++pub fn looksPython(text: []const u8) bool {
++    const first = std.mem.trim(u8, text[0 .. std.mem.indexOfScalar(u8, text, '\n') orelse text.len], " \t\r");
++    const starts = [_][]const u8{
++        "print(", "import ", "from ", "def ", "class ", "for ", "while ", "if ", "with ", "try:", "return ", "async ",
++        "await ", "#",       "@",
++    };
++    for (starts) |p| if (std.mem.startsWith(u8, first, p)) return true;
++    const n = dotted(first);
++    if (n == 0 or n >= first.len) return false;
++    if (first[n] == '(' or first[n] == '[') return true;
++    var i = n;
++    while (i < first.len and first[i] == ' ') i += 1;
++    const op = i + 1 < first.len and first[i + 1] == '=' and std.mem.indexOfScalar(u8, "+-*/%|&", first[i]) != null;
++    if (op) return true; // an augmented assignment
++    return i < first.len and first[i] == '=' and (i + 1 >= first.len or first[i + 1] != '=');
++}
++
++/// One line that is a single call `a.b(...)`: its first parenthesis closes at its last character (strings skipped).
++fn bareCall(body: []const u8) bool {
++    if (std.mem.indexOfScalar(u8, body, '\n') != null or std.mem.startsWith(u8, body, "print(")) return false;
++    const n = dotted(body);
++    if (n == 0 or n >= body.len or body[n] != '(' or body[body.len - 1] != ')') return false;
++    var depth: usize = 0;
++    var i = n;
++    while (i < body.len) : (i += 1) {
++        const c = body[i];
++        if (c == '\'' or c == '"') {
++            i += 1;
++            while (i < body.len and body[i] != c) i += if (body[i] == '\\') 2 else 1;
++            if (i >= body.len) return false;
++            continue;
++        }
++        if (c == '(' or c == '[' or c == '{') depth += 1;
++        if (c == ')' or c == ']' or c == '}') {
++            if (depth == 0) return false;
++            depth -= 1;
++            if (depth == 0) return i == body.len - 1;
++        }
++    }
++    return false;
++}
+diff --git a/zig/src/server/inkling2_stray_test.zig b/zig/src/server/inkling2_stray_test.zig
+new file mode 100644
+index 0000000000..d1df0f25d7
+--- /dev/null
++++ b/zig/src/server/inkling2_stray_test.zig
+@@ -0,0 +1,89 @@
++//! TF_INKLING2_STRAY_CALLS=1 on Inkling 2's reader: call blocks on a chat whose one tool is the lane's.
++const std = @import("std");
++const json = @import("json");
++const reply = @import("inkling_reply.zig");
++const stray = @import("inkling2_stray.zig");
++const turns = @import("compute_turns.zig");
++const t = std.testing;
++const Allocator = std.mem.Allocator;
++const Value = json.Value;
++
++fn builtIn(a: Allocator) ![]Value {
++    const out = try a.alloc(Value, 1);
++    out[0] = (try json.parse(a, turns.short_definition)).ok;
++    return out;
++}
++
++fn tools(a: Allocator, list: []const u8) ![]const Value {
++    return (try json.parse(a, list)).ok.array;
++}
++
++/// "I'll check." as a text block, then a call block named `slot` with `payload`, as the reply's text spells them.
++fn named(a: Allocator, slot: []const u8, payload: []const u8) ![]const u8 {
++    return std.mem.concat(a, u8, &.{ "<|message_model|><|content_text|>I'll check.<|end_message|><|message_model|>", slot, "<|content_invoke_tool_json|>", payload, "<|end_message|>" });
++}
++
++fn read(a: Allocator, text: []const u8, offered: []const Value, lane: bool) !reply.Reply {
++    return reply.splitWith(a, text, true, offered, .{ .lane = lane });
++}
++
++test "Inkling 2 parse: stray lane is on only with the switch and every tool the built-in" {
++    var arena = std.heap.ArenaAllocator.init(t.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    try t.expect(stray.lane(true, try builtIn(a)));
++    try t.expect(!stray.lane(false, try builtIn(a)));
++    try t.expect(!stray.lane(true, &.{}));
++    try t.expect(!stray.lane(true, try tools(a, "[{\"type\":\"function\",\"function\":{\"name\":\"python\"}}]")));
++}
++
++test "Inkling 2 parse: stray lane makes a code call the built-in's and refuses the rest" {
++    var arena = std.heap.ArenaAllocator.init(t.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const own = try builtIn(a);
++    const code = try read(a, try named(a, "execute_code", "{\"name\":\"execute_code\",\"args\":{\"source\":\"print(6*7)\"}}"), own, true);
++    try t.expectEqual(@as(usize, 1), code.calls.len);
++    try t.expectEqualStrings("python", code.calls[0].name);
++    try t.expectEqualStrings("{\"code\":\"print(6*7)\"}", code.calls[0].arguments);
++    try t.expectEqualStrings("I'll check.", code.content);
++    try t.expectEqual(@as(usize, 1), code.lane);
++    const header = try read(a, "<|message_model|>sum(range(4))<|end_message|>", own, true);
++    try t.expectEqual(@as(usize, 1), header.calls.len);
++    try t.expectEqualStrings("{\"code\":\"print(sum(range(4)))\"}", header.calls[0].arguments);
++    // a reply that ends inside the header: the same call
++    const open = try read(a, "<|message_model|>sum(range(4))", own, true);
++    try t.expectEqualStrings("{\"code\":\"print(sum(range(4)))\"}", open.calls[0].arguments);
++    // the built-in's own call is the lane's as before; other tools and shell commands are dropped for its tool error
++    const mine = try read(a, try named(a, "python", "{\"name\":\"python\",\"args\":{\"code\":\"1\"}}"), own, true);
++    try t.expectEqualStrings("{\"code\":\"1\"}", mine.calls[0].arguments);
++    try t.expectEqual(@as(usize, 0), mine.lane);
++    for ([_][2][]const u8{ .{ "write", "{\"name\":\"write\",\"args\":{\"content\":\"x\"}}" }, .{ "bash", "{\"name\":\"bash\",\"args\":{\"command\":\"ls -la\"}}" } }) |c| {
++        const got = try read(a, try named(a, c[0], c[1]), own, true);
++        try t.expectEqual(@as(usize, 0), got.calls.len);
++        try t.expectEqualStrings("I'll check.", got.content);
++        try t.expectEqual(@as(usize, 1), got.lane);
++    }
++    // off, Mia's reader keeps a block that calls no offered tool as content
++    const payload = "{\"name\":\"write\",\"args\":{}}";
++    const off = try read(a, try named(a, "write", payload), own, false);
++    try t.expectEqual(@as(usize, 0), off.calls.len);
++    try t.expectEqualStrings("I'll check." ++ payload, off.content);
++    try t.expectEqual(@as(usize, 0), off.lane);
++}
++
++test "Inkling 2 parse: a stray refusal names the tool and says what runs" {
++    var arena = std.heap.ArenaAllocator.init(t.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const w = try stray.refused(a, "write", "{\"name\":\"write\",\"args\":{}}");
++    try t.expectEqualStrings("write", w.name);
++    try t.expectEqualStrings("this chat has no tool `write`; the one tool here is python, which runs Python 3 code", w.why);
++    const b = try stray.refused(a, " ", "{\"name\":\"bash\",\"args\":{\"command\":\"ls\"}}");
++    try t.expectEqualStrings("`bash` is not a tool here and shell commands do not run; the one tool here is python, which runs Python 3 code", b.why);
++}
++
++test "Inkling 2 parse: stray python reading of a first line" {
++    for ([_][]const u8{ "print(1)", "apis.a.b(c=1)", "x = 1", "x[0] = 2", "import os", "total += 3", "for i in range(3):" }) |s| try t.expect(stray.looksPython(s));
++    for ([_][]const u8{ "Hello there", "a == b", "ls -la /tmp", "cd /tmp && ls", "code", "Sure (yes)" }) |s| try t.expect(!stray.looksPython(s));
++}
+diff --git a/zig/src/server/inkling_reply.zig b/zig/src/server/inkling_reply.zig
+index 0825afeae0..56f8e21e3b 100644
+--- a/zig/src/server/inkling_reply.zig
++++ b/zig/src/server/inkling_reply.zig
+@@ -4,6 +4,7 @@ const json = @import("json");
+ const json_cut = @import("tool_json_cut.zig");
+ const tool_parse = @import("tool_parse.zig");
+ const stray = @import("inkling_stray.zig");
++const lane_stray = @import("inkling2_stray.zig");
+ 
+ /// The release's block markers (special tokens in tokenizer_config.json).
+ pub const markers = struct {
+@@ -36,6 +37,8 @@ pub const Reply = struct {
+     /// Tool-call blocks of a request that offered no tools, written into `content` as a fenced block or a noted call
+     /// (patch 0050, `Options.stray`); 0 when the option is off.
+     stray: usize = 0,
++    /// Blocks on a lane chat read as the built-in's call or refused (`Options.lane`); 0 when off.
++    lane: usize = 0,
+ };
+ 
+ /// How a reply is read beyond vLLM's table.
+@@ -47,6 +50,8 @@ pub const Options = struct {
+     stray: bool = false,
+     /// The built-in under TF_INKLING2_COMPUTE_LANE_CALL_ERRORS: a non-call block to it leaves content; null: kept.
+     call_errors: ?[]const u8 = null,
++    /// TF_INKLING2_STRAY_CALLS=1 on a chat whose one tool is the lane's built-in: its code calls (inkling2_stray.zig).
++    lane: bool = false,
+ };
+ 
+ /// TF_INKLING2_STRAY_CALLS: unset or 1 = on, 0 = off (read once).
+@@ -87,7 +92,7 @@ pub fn split(a: std.mem.Allocator, reply: []const u8, finished: bool, offered: [
+ 
+ /// `split` with `Options`.
+ pub fn splitWith(a: std.mem.Allocator, reply: []const u8, finished: bool, offered: []const json.Value, options: Options) !Reply {
+-    var s: Stream = .{ .a = a, .offered = offered, .render_stray = options.stray, .call_errors = options.call_errors };
++    var s: Stream = .{ .a = a, .offered = offered, .render_stray = options.stray, .call_errors = options.call_errors, .lane = options.lane };
+     try s.feed(reply, false);
+     return s.result(reply, finished);
+ }
+@@ -110,6 +115,8 @@ pub const Stream = struct {
+     marked: bool = false, // the open header began at a <|message_model|> marker (not at the reply's own start)
+     stray: usize = 0,
+     call_errors: ?[]const u8 = null, // Options.call_errors
++    lane: bool = false, // Options.lane
++    lane_stray: usize = 0,
+ 
+     /// Read `reply`, which only grows, past `fed`; `hold` keeps back an end that may still become a marker.
+     pub fn feed(s: *Stream, reply: []const u8, hold: bool) !void {
+@@ -146,6 +153,14 @@ pub const Stream = struct {
+     fn close(s: *Stream) !void {
+         if (try call(s.a, s.payload.items, s.offered)) |c| return s.calls.append(s.a, c);
+         if (s.call_errors) |own| if (std.mem.eql(u8, std.mem.trim(u8, s.named.items, " \t\r\n"), own)) return;
++        if (s.lane) switch (try lane_stray.named(s.a, s.named.items, s.payload.items)) {
++            .keep => {},
++            .call => |code| return s.laneCall(code),
++            .refuse => {
++                s.lane_stray += 1;
++                return;
++            },
++        };
+         if (s.render_stray and s.offered.len == 0) if (try stray.call(s.a, s.content.items, s.named.items, s.payload.items)) |text| {
+             s.stray += 1;
+             return s.content.appendSlice(s.a, text);
+@@ -156,6 +171,7 @@ pub const Stream = struct {
+     /// A header that closed with no block: its text is content (vLLM), or a fenced block when it is a stray action.
+     fn closeHeader(s: *Stream) !void {
+         defer s.opened = true; // a closed block: a later header with no content tag is a stray action
++        if (s.lane and s.marked) if (try lane_stray.header(s.a, s.header.items)) |code| return s.laneCall(code);
+         if (s.strayHeader()) if (try stray.header(s.a, s.content.items, s.header.items)) |text| {
+             s.stray += 1;
+             return s.content.appendSlice(s.a, text);
+@@ -163,6 +179,12 @@ pub const Stream = struct {
+         try s.content.appendSlice(s.a, s.header.items);
+     }
+ 
++    /// A lane chat's block read as the built-in's call (inkling2_stray.zig).
++    fn laneCall(s: *Stream, code: []const u8) !void {
++        s.lane_stray += 1;
++        try s.calls.append(s.a, .{ .name = lane_stray.builtin, .arguments = try lane_stray.arguments(s.a, code) });
++    }
++
+     /// The open header is a tool-call-shaped block on a request with no tools: opened by a marker, after a block.
+     fn strayHeader(s: *const Stream) bool {
+         return s.render_stray and s.offered.len == 0 and s.marked and s.opened;
+@@ -200,9 +222,14 @@ pub const Stream = struct {
+             .content = content,
+             .calls = s.calls.items,
+             .stray = s.stray,
++            .lane = s.lane_stray,
+         };
+         if (s.state == .tool) out.cut = s.cut;
+-        if (finished and s.state == .header and header.len > 0) {
++        const lane_code = if (finished and s.state == .header and s.lane and s.marked) try lane_stray.header(a, header) else null;
++        if (lane_code) |code| {
++            out.calls = try std.mem.concat(a, Call, &.{ out.calls, &.{.{ .name = lane_stray.builtin, .arguments = try lane_stray.arguments(a, code) }} });
++            out.lane += 1;
++        } else if (finished and s.state == .header and header.len > 0) {
+             const rendered = if (s.strayHeader()) try stray.header(a, content, header) else null;
+             if (rendered != null) out.stray += 1;
+             out.content = try std.mem.concat(a, u8, &.{ content, rendered orelse header });
+diff --git a/zig/src/server/kimi_reply.zig b/zig/src/server/kimi_reply.zig
+index 71a0161ca0..b01f52c884 100644
+--- a/zig/src/server/kimi_reply.zig
++++ b/zig/src/server/kimi_reply.zig
+@@ -14,6 +14,7 @@ pub const Result = struct {
+     reasoning_tokens: usize,
+     rejected: bool = false,
+     open_think: bool = false, // the think channel was still open where the tokens end
++    stray_calls: usize = 0, // TF_INKLING2_STRAY_CALLS=1: Inkling 2 blocks on a lane chat read as the built-in's call or refused
+ };
+ const Tag = enum { message, think, response, tools, call, argument, json };
+ const Header = struct { tag: Tag, attrs: *json.Object };
+diff --git a/zig/src/server/root.zig b/zig/src/server/root.zig
+index adca153d7f..8d48c23e6d 100644
+--- a/zig/src/server/root.zig
++++ b/zig/src/server/root.zig
+@@ -276,6 +276,8 @@ test {
+     _ = @import("compute_segments.zig");
+     _ = @import("compute_lane_http_test.zig");
+     _ = @import("compute_switch_test.zig");
++    _ = @import("compute_stray_test.zig");
++    _ = @import("inkling2_stray_test.zig");
+     _ = @import("compute_default_test.zig");
+     _ = @import("compute_default_inkling2_test.zig");
+     _ = @import("compute_default_fit_test.zig");
+diff --git a/zig/src/server/server.zig b/zig/src/server/server.zig
+index 85258cc0c7..2f7805a01e 100644
+--- a/zig/src/server/server.zig
++++ b/zig/src/server/server.zig
+@@ -178,6 +178,8 @@ pub const Server = struct {
+     idle_manager: ?*idle_unload.Manager = null,
+     /// The compute lane's sandboxes when the engine serves it (Info.compute); null: code_interpreter is refused.
+     compute: ?api.compute_lane.Pool = null,
++    /// TF_INKLING2_STRAY_CALLS=1: Inkling 2 call blocks on a chat whose one tool is the lane's (inkling2_stray.zig).
++    stray_calls: bool = false,
+     preparing: std.atomic.Value(i64) = .init(0),
+     speech_inflight: std.atomic.Value(u32) = .init(0),
+     arena: std.heap.ArenaAllocator,
+@@ -224,6 +226,7 @@ pub const Server = struct {
+             return srv;
+         }
+         if (srv.info.compute == null) srv.info.compute = try @import("compute_turns.zig").fromEnv(srv);
++        if (text.vtable.format == .inkling) srv.stray_calls = try @import("inkling2_stray.zig").on();
+         if (config.no_compute_default) if (srv.info.compute) |*c| {
+             c.default = false;
+         };

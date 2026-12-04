@@ -1,0 +1,210 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jay Leaton <58495321+jayleaton@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 10:37:11 +0700
+Subject: [PATCH] server: the compute lane for any lane-hosted family, Inkling
+ 2's calls and tool turn
+
+TF_INKLING2_COMPUTE_LANE (Inkling 2's reply format) or TF_COMPUTE_LANE
+(any other) opens the lane when the family set no Info.compute, with the
+same _WORKERS, _MAX_MS, _MAX_RESULT_TOKENS, _MAX_CALLS, _MEM_MB, _PYTHON
+and _CPUS limits. Segments read their calls as finish does for a format
+with its own reply reader (Inkling 2, Kimi), and a result turn names its
+tool, because Inkling 2 writes no call ids. code_interpreter is taken out
+before the DeepSeek or generic tool reader. Unset: no pool and no hold,
+replies as before.
+---
+ zig/src/platform/environment.zig          |  2 +
+ zig/src/platform/environment_test.zig     |  4 ++
+ zig/src/server/cli.zig                    |  2 +-
+ zig/src/server/compute_lane_http_test.zig | 86 +++++++++++++++++++++++
+ zig/src/server/compute_segments.zig       |  2 +
+ zig/src/server/compute_turns.zig          | 15 ++++
+ zig/src/server/server.zig                 |  1 +
+ 7 files changed, 111 insertions(+), 1 deletion(-)
+
+diff --git a/zig/src/platform/environment.zig b/zig/src/platform/environment.zig
+index 33df3ad2ca..491bc096ba 100644
+--- a/zig/src/platform/environment.zig
++++ b/zig/src/platform/environment.zig
+@@ -42,6 +42,8 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_FLASHNEXT_BATCH_DRAWS", .scope = .cuda, .kind = .flag, .blank_default = false, .forms = "0 or 1 (0 restores per-stream Flash Next row draws; default 1)" },
+     .{ .name = "TF_STARTUP_RECEIPT", .scope = .common, .kind = .flag, .forms = "0 or 1 (opt-in startup and first completion receipts)" },
+     .{ .name = "TF_SHARED_PRICE_LOG", .scope = .common, .kind = .flag, .forms = "0 or 1 (1 logs the shared plain price, a line a round)" },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 opens the compute lane for Inkling 2's replies; unset: off)" },
++    .{ .name = "TF_COMPUTE_LANE", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 opens the compute lane for a lane-hosted family without its own; unset: off)" },
+     .{ .name = "TENSORFOLD_DEVICE_CHECK", .scope = .common, .kind = .flag, .forms = "0 or 1 (0 skips serve's device-profile check; default 1)" },
+     .{ .name = "TENSORFOLD_VIDEO_TOKENS", .scope = .common, .kind = .u64, .forms = "a nonnegative whole video-token budget (default 16384; unsigned 64-bit count)" },
+     .{ .name = "TENSORFOLD_MAX_PDF_PAGES", .scope = .common, .kind = .positive, .forms = "a whole number from 1 to 4294967295 (capped by --vision-max-images)" },
+diff --git a/zig/src/platform/environment_test.zig b/zig/src/platform/environment_test.zig
+index e4aabc23f4..fb1a322abe 100644
+--- a/zig/src/platform/environment_test.zig
++++ b/zig/src/platform/environment_test.zig
+@@ -55,6 +55,10 @@ const valid = [_]Case{
+     .{ .name = "TENSORFOLD_TOOL_ID_KEY_FILE", .raw = "/etc/tensorfold/tool id.key", .n = 0 },
+     .{ .name = "TF_STARTUP_RECEIPT", .raw = "0", .n = 0 },
+     .{ .name = "TF_STARTUP_RECEIPT", .raw = "1", .n = 1 },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE", .raw = "0", .n = 0 },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE", .raw = "1", .n = 1 },
++    .{ .name = "TF_COMPUTE_LANE", .raw = "0", .n = 0 },
++    .{ .name = "TF_COMPUTE_LANE", .raw = "1", .n = 1 },
+     .{ .name = "TF_SHARED_PRICE_LOG", .raw = "0", .n = 0 },
+     .{ .name = "TF_SHARED_PRICE_LOG", .raw = "1", .n = 1 },
+     .{ .name = "TENSORFOLD_DEVICE_CHECK", .raw = "0", .n = 0 },
+diff --git a/zig/src/server/cli.zig b/zig/src/server/cli.zig
+index a72c5807fc..38c8278b53 100644
+--- a/zig/src/server/cli.zig
++++ b/zig/src/server/cli.zig
+@@ -167,7 +167,7 @@ pub const flags = [_]Flag{
+ };
+ 
+ /// The variables this binary honours as the Python engine does, then the CUDA build's or the Metal build's.
+-pub const env = [_][]const u8{ "TENSORFOLD_API_KEY", "TENSORFOLD_NO_LIVE", "TENSORFOLD_SEED_SALT", "TENSORFOLD_REQUEST_LOG", "TENSORFOLD_REQUEST_JOURNAL", "TENSORFOLD_TOOL_ID_KEY_FILE", "TENSORFOLD_PHASE_METRICS", "TENSORFOLD_LIBPDFIUM", "TENSORFOLD_MAX_PDF_PAGES", "TENSORFOLD_DEVICE_CHECK", "HF_HOME", "HF_HUB_CACHE", "BRAVE_SEARCH_API_KEY" } ++
++pub const env = [_][]const u8{ "TENSORFOLD_API_KEY", "TENSORFOLD_NO_LIVE", "TENSORFOLD_SEED_SALT", "TENSORFOLD_REQUEST_LOG", "TENSORFOLD_REQUEST_JOURNAL", "TENSORFOLD_TOOL_ID_KEY_FILE", "TENSORFOLD_PHASE_METRICS", "TENSORFOLD_LIBPDFIUM", "TENSORFOLD_MAX_PDF_PAGES", "TENSORFOLD_DEVICE_CHECK", "HF_HOME", "HF_HUB_CACHE", "BRAVE_SEARCH_API_KEY", "TF_INKLING2_COMPUTE_LANE", "TF_COMPUTE_LANE" } ++
+     (if (cuda_build) [_][]const u8{ "TF_CUDA_DEVICE", "TF_CUDA_SEGMENTS", "TENSORFOLD_CUDA_KERNELS", "TENSORFOLD_MEMORY_RESERVE_GIB", "TENSORFOLD_CUDA_MEMORY_LIMIT_GB", "TENSORFOLD_P2P_DIAGNOSTICS", "TENSORFOLD_P2P_PROBE" } else [_][]const u8{}) ++
+     (if (builtin.os.tag == .macos) [_][]const u8{"TF_Q27_PROFILE"} else [_][]const u8{});
+ pub const Args = struct {
+diff --git a/zig/src/server/compute_lane_http_test.zig b/zig/src/server/compute_lane_http_test.zig
+index 375384ed3e..dd604d8575 100644
+--- a/zig/src/server/compute_lane_http_test.zig
++++ b/zig/src/server/compute_lane_http_test.zig
+@@ -177,3 +177,89 @@ test "compute lane: code_interpreter on a server without the lane is refused bef
+     try t.expect(reply.code >= 400);
+     try t.expect(script.sink == null);
+ }
++
++/// Inkling 2's mini tokenizer with dense ids and the checkpoint's template: invoke-block calls, no ids, its own EOS.
++fn inklingFixture(a: Allocator) !struct { f.Fixture, u32 } {
++    var out = try f.Fixture.init(a, t.io, null);
++    errdefer out.deinit();
++    const dir = "zig/src/families/inkling2/fixtures/";
++    const tok = try obj(a, try std.Io.Dir.cwd().readFileAlloc(t.io, dir ++ "mini_tokenizer.json", a, .limited(1 << 20)));
++    const vocab = tok.get("model").?.get("vocab").?.object;
++    var next: i64 = 0;
++    for (vocab.values()) |*v| {
++        v.* = try json.intValue(a, next);
++        next += 1;
++    }
++    var eos: u32 = 0;
++    for (tok.get("added_tokens").?.array) |added| {
++        if (std.mem.eql(u8, added.strField("content").?, "<|content_model_end_sampling|>")) eos = @intCast(next);
++        try added.object.put(a, "id", try json.intValue(a, next));
++        next += 1;
++    }
++    const template = try std.Io.Dir.cwd().readFileAlloc(t.io, dir ++ "chat_template.jinja", a, .limited(1 << 20));
++    try out.tmp.dir.writeFile(t.io, .{ .sub_path = "tokenizer.json", .data = try json.stringify(a, tok, .{}) });
++    try out.tmp.dir.writeFile(t.io, .{ .sub_path = "chat_template.jinja", .data = template });
++    try out.tmp.dir.writeFile(t.io, .{ .sub_path = "config.json", .data = try std.fmt.allocPrint(a, "{{\"model_type\":\"inkling2\",\"eos_token_id\":{d}}}", .{eos}) });
++    try out.tmp.dir.writeFile(t.io, .{ .sub_path = "tokenizer_config.json", .data = "{\"eos_token\":\"<|content_model_end_sampling|>\"}" });
++    return .{ out, eos };
++}
++
++test "compute lane: Inkling 2's call block holds, its tool turn is forced in by name, and the reply goes on" {
++    var arena = std.heap.ArenaAllocator.init(t.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const python = "/usr/bin/python3";
++    std.Io.Dir.accessAbsolute(t.io, python, .{}) catch return error.SkipZigTest;
++    var tmp, const eos = try inklingFixture(a);
++    defer tmp.deinit();
++    var problem: []const u8 = "";
++    errdefer std.debug.print("INKLING_PROBLEM {s}\n", .{problem});
++    const hf = try HfText.load(a, t.io, tmp.path, null, a, &problem);
++    defer hf.deinit();
++    const text = hf.text();
++    try t.expect(text.vtable.format == .inkling);
++    const history = try tf.messages(a, "What is 6*7?");
++    // the template's own spelling of the call turn: arguments as an object, no id the model would write
++    const call_turn = try obj(a,
++        \\{"role":"assistant","content":"","tool_calls":[{"type":"function","function":{"name":"python","arguments":{"code":"print(6*7)"}}}]}
++    );
++    const asked = try text.renderIds(a, history, .{ .add_generation_prompt = true }, &problem);
++    const called = try text.renderIds(a, try appendTo(a, history, &.{call_turn}), .{ .add_generation_prompt = false }, &problem);
++    try t.expect(std.mem.startsWith(u32, called, asked));
++    try t.expectEqual(eos, called[called.len - 1]);
++    const answer = try std.mem.concat(a, u32, &.{ try text.encodePlain(a, "<|message_model|><|content_text|>It is 42.<|end_message|>"), &.{eos} });
++    var script: Script = .{ .a = a, .call = called[asked.len..], .answer = answer };
++    const srv = try @import("server.zig").Server.init(a, t.io, script.engine(), text, .{ .served_name = "m", .model_ids = &.{"m"}, .enable_thinking = false, .use_drafts = false }, null);
++    defer srv.deinit();
++    const cfg: lane.Config = .{ .python = python };
++    srv.info.compute = cfg;
++    srv.compute = lane.Pool.init(cfg, &.{ "/bin/sh", "-c", "exec \"$0\" -I -B -u -c \"$1\"", python, lane.runner.runner });
++    var reply: Reply = .{ .a = a };
++    var conn = try @import("http_conn.zig").Conn.init(a, -1, "fixture");
++    defer conn.deinit();
++    const body = try json.newObject(a);
++    try body.put(a, "model", .{ .string = "m" });
++    try body.put(a, "max_tokens", try json.intValue(a, 400));
++    try body.put(a, "messages", history);
++    try body.put(a, "tools", try obj(a, "[{\"type\":\"code_interpreter\"}]"));
++    @import("openai.zig").run(srv, a, reply.out(), .{ .conn = &conn }, true, .{ .object = body });
++    const said = try json.stringify(a, reply.body, .{});
++    errdefer std.debug.print("INKLING_LANE_REPLY {s}\n", .{said});
++    try t.expectEqual(@as(u16, 200), reply.code);
++    try t.expect(script.held_asked);
++    try t.expectEqual(@as(usize, 2), script.resumes.items.len);
++    try t.expectEqual(@as(usize, 0), script.resumes.items[1].len);
++    // a client's round trip: the same call turn, then the result as the tool's turn, named as the template reads it
++    const result = try obj(a, "{\"role\":\"tool\",\"name\":\"python\",\"content\":\"42\"}");
++    const full = try text.renderIds(a, try appendTo(a, history, &.{ call_turn, result }), .{ .add_generation_prompt = true }, &problem);
++    try t.expect(std.mem.startsWith(u32, full, called));
++    try t.expectEqualSlices(u32, full[called.len..], script.resumes.items[0]);
++    const choice = reply.body.get("choices").?.array[0];
++    try t.expectEqualStrings("stop", choice.get("finish_reason").?.string);
++    const message = choice.get("message").?;
++    try t.expect(std.mem.indexOf(u8, message.strField("content").?, "It is 42.") != null);
++    try t.expect(message.get("tool_calls") == null or message.get("tool_calls").? == .null);
++    const report = reply.body.get("tensorfold").?.get("compute").?.get("calls").?.array[0];
++    try t.expectEqualStrings("42", report.strField("output").?);
++    try t.expect(report.get("inserted").?.bool);
++}
+diff --git a/zig/src/server/compute_segments.zig b/zig/src/server/compute_segments.zig
+index b79ecc57f9..28fb10ddb7 100644
+--- a/zig/src/server/compute_segments.zig
++++ b/zig/src/server/compute_segments.zig
+@@ -214,6 +214,8 @@ fn toolTurn(a: Allocator, call: Value, output: []const u8) Allocator.Error!Value
+     const o = try json.newObject(a);
+     try o.put(a, "role", .{ .string = "tool" });
+     try o.put(a, "tool_call_id", call.get("id") orelse .null);
++    // a model that writes no call ids (Inkling 2) names the result's tool, as its template's tool header reads it
++    if (call.get("function")) |f| if (f.get("name")) |n| try o.put(a, "name", n);
+     try o.put(a, "content", .{ .string = output });
+     return .{ .object = o };
+ }
+diff --git a/zig/src/server/compute_turns.zig b/zig/src/server/compute_turns.zig
+index c5ecbd7fdf..ae8a955bb5 100644
+--- a/zig/src/server/compute_turns.zig
++++ b/zig/src/server/compute_turns.zig
+@@ -22,6 +22,21 @@ const definition =
+     \\","parameters":{"type":"object","properties":{"code":{"type":"string","description":"Python 3 source to run"}},"required":["code"]}}}
+ ;
+ 
++/// Lane settings the family left unset: TF_INKLING2_COMPUTE_LANE on Inkling 2, else TF_COMPUTE_LANE, same limits.
++pub fn fromEnv(srv: *const Server) error{BadKnob}!?lane.Config {
++    if (srv.text.vtable.format == .inkling) return lane.Config.parse(&env, "TF_INKLING2_COMPUTE_LANE");
++    return lane.Config.parse(&env, "TF_COMPUTE_LANE");
++}
++
++fn env(key: []const u8) ?[]const u8 {
++    var buf: [64]u8 = undefined;
++    if (key.len >= buf.len) return null;
++    @memcpy(buf[0..key.len], key);
++    buf[key.len] = 0;
++    const v = @import("sys").environment.rawText(buf[0..key.len :0]) orelse return null;
++    return if (std.mem.trim(u8, v, " \t\r\n").len == 0) null else v;
++}
++
+ /// The server's sandbox pool for an engine that serves the lane; boot fails when an opted-in sandbox cannot run.
+ pub fn open(srv: *Server, cfg: lane.Config) !lane.Pool {
+     if (srv.engine.vtable.resume_held == null) {
+diff --git a/zig/src/server/server.zig b/zig/src/server/server.zig
+index b20f63b322..a21bd9d49d 100644
+--- a/zig/src/server/server.zig
++++ b/zig/src/server/server.zig
+@@ -222,6 +222,7 @@ pub const Server = struct {
+             if (config.cortheon) return error.CortheonRequiresTextGeneration;
+             return srv;
+         }
++        if (srv.info.compute == null) srv.info.compute = try @import("compute_turns.zig").fromEnv(srv);
+         if (srv.info.compute) |c| srv.compute = try @import("compute_turns.zig").open(srv, c);
+         if (config.cortheon) srv.cortheon = try cortheon.State.init(gpa, io, "TensorFold-Cortheon (+https://github.com/ashhart/TensorFold)", config.cortheon_search_key);
+         if (config.keep_warm_s > 0) if (engine.keepaliveTarget()) |target| {

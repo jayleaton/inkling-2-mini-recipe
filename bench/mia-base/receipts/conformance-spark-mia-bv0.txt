@@ -1,0 +1,4 @@
+PASS drafted == plain: 10/10 equal, 0 unequal, 0 unverified; 431 of 778 drafts accepted
+PASS repeat == first: 10/10 equal, 0 unequal, 0 unverified; another seed differs
+PASS concurrent == solo: 76/76 equal, 0 unequal, 0 unverified (levels [1, 2, 4, 8], drafted and plain, 16 with a long prompt among decoders); chat requests open at once: 2 to 8
+inkling-2-mini: 3 passed, 0 failed, 0 skipped

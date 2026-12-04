@@ -38,10 +38,14 @@ from tasks import CATEGORIES, split  # noqa: E402
 LANE = "TF_INKLING2_COMPUTE_LANE"
 # arm: (target recipe serve runs, its environment, whether the relay lists code_interpreter). spark ships the lane
 # armed by the engine with the one-line tool. A: lane off; B: the client opt-in of PR #7; E: the engine arming of PR #8
-# (full description); S: spark as it ships.
+# (full description); S: spark as it ships; Y: S with TF_INKLING2_STRAY_CALLS.
 OFF = {"TF_INKLING2_COMPUTE_LANE_DEFAULT": "0", "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL": "0"}
 ARMS = {"A": ("spark", {LANE: "0"}, False), "B": ("spark", OFF, True), "S": ("spark", {}, False)}
 ARMS["E"] = ("spark", {"TF_INKLING2_COMPUTE_LANE_SHORT_TOOL": "0"}, False)
+ARMS["Y"] = ("spark", {"TF_INKLING2_STRAY_CALLS": "1"}, False)  # spark with call blocks read on no-tools chats (0033)
+# On Mia's AI Lab's engine (engine cuda-mia): N is spark-mia-lane with the lane off, M is spark-mia-lane as it ships.
+ARMS["N"] = ("spark-mia-lane", {LANE: "0", "TF_INKLING2_COMPUTE_LANE_DEFAULT": "0"}, False)
+ARMS["M"] = ("spark-mia-lane", {}, False)
 SEEDS = {1: 101, 2: 202}
 ORDERS = {"s1": [(1, "A"), (1, "T"), (2, "T"), (2, "A")], "s2": [(1, "T"), (1, "A"), (2, "A"), (2, "T")]}
 PORT = 8888
@@ -369,7 +373,7 @@ def every(args: argparse.Namespace) -> int:
             return 1
         if at and args.lock:
             time.sleep(45)
-        args.block, args.arm = block, args.treated if arm == "T" else arm
+        args.block, args.arm = block, args.treated if arm == "T" else args.control
         failed += locked(args)
     return 1 if failed else 0
 
@@ -385,7 +389,8 @@ def main() -> int:
     for name in ("out", "kit", "recipe", "engine", "model"):
         ap.add_argument(f"--{name}", type=lambda p: Path(p).resolve())
     ap.add_argument("--tasks-of", choices=["s1", "s2"], help="run the other machine's blocks here")
-    ap.add_argument("--treated", choices=["B", "E", "S"], default="B", help="the arm `all` pairs with A")
+    ap.add_argument("--treated", choices=["B", "E", "S", "M"], default="B", help="the arm `all` pairs with --control")
+    ap.add_argument("--control", choices=["A", "N"], default="A", help="the lane-off arm `all` runs")
     ap.add_argument("--only", default="")
     ap.add_argument("--skip", default="", help="ids a segment leaves out")
     ap.add_argument("--cap-min", type=float, default=45)

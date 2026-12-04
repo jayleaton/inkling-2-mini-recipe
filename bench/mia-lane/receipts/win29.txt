@@ -1,0 +1,28 @@
+23:26:03 tensorfold-inkling2:dp-mia35 1cc8894236e5 -> eng-mb abbd7d3be4f7eb92 missing=0
+23:26:04 tensorfold-inkling2:dp-mia35-lane a988c7c19eb6 -> eng-ml e9369d4ae01c699e missing=0
+23:26:04 mia patches 58f92fc1e1a02482 mia-lane 29a839f2726dfb7b
+23:26:07 lock
+23:27:07 up spark-mia PG_ENGINE=eng-mb 200
+23:27:13 gate mia-theirs rc=0 PASS hashes: 2/2 equal (greedy only) (6.32 s)|
+23:28:24 up spark-mia PG_ENGINE=eng-mb PG_BIN=eng-ml/zig-out/native/bin/tensorfold-native 200
+23:28:30 gate mia-ours rc=0 PASS hashes: 2/2 equal (greedy only) (6.28 s)|
+23:29:40 up spark-mia-lane  200
+23:30:47 gate lane rc=1 FAIL hashes: 2/12 equal; fibonacci-raw sampled seed 1234: got cd9c964ff01d080e495b0a0b9f2fd003897824a386a70d1145c39ae110602a19, expected 9fa26ea17bc34c4d2944ea9|FAIL nondeterminism: 16 copies of fibonacci-raw (up to 16 open at once); sampled: 5 different outputs over 8 copies (14.42 s)|PASS canary: 3/3 probes (3.18 s)|PASS tools: 2/2 chains (6.14 s)|
+23:41:00 up spark-mia-lane TF_INKLING2_COMPUTE_LANE=0 000
+23:41:00 dec x1 lane off TypeError: 'NoneType' object is not subscriptable
+23:41:00 dec x2 lane off TypeError: 'NoneType' object is not subscriptable
+23:41:00 dec x8 lane off TypeError: 'NoneType' object is not subscriptable
+23:42:11 up spark-mia-lane  200
+23:42:20 dec x1 lane on {"streams": 1, "tokens": 256, "tps_sum": 85.07, "tokens_per_burst": 3.61, "gap_p50_ms": 42.66, "sha": ["275a6550ee10"], "same": true, 
+23:42:37 dec x2 lane on {"streams": 2, "tokens": 256, "tps_sum": 112.84, "tokens_per_burst": 2.89, "gap_p50_ms": 51.45, "sha": ["275a6550ee10", "6a74e09ea285"], "same": true, 
+23:43:06 dec x8 lane on {"streams": 8, "tokens": 256, "tps_sum": 274.57, "tokens_per_burst": 2.56, "gap_p50_ms": 72.36, "sha": ["275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39", "275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39"], "same": true, 
+23:44:18 up spark-mia-lane  200
+23:44:28 dec x1 lane on {"streams": 1, "tokens": 256, "tps_sum": 84.92, "tokens_per_burst": 3.61, "gap_p50_ms": 42.92, "sha": ["275a6550ee10"], "same": true, 
+23:44:45 dec x2 lane on {"streams": 2, "tokens": 256, "tps_sum": 112.65, "tokens_per_burst": 2.89, "gap_p50_ms": 51.54, "sha": ["275a6550ee10", "6a74e09ea285"], "same": true, 
+23:45:14 dec x8 lane on {"streams": 8, "tokens": 256, "tps_sum": 267.65, "tokens_per_burst": 2.62, "gap_p50_ms": 78.27, "sha": ["275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39", "275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39"], "same": true, 
+23:55:26 up spark-mia-lane TF_INKLING2_COMPUTE_LANE=0 000
+23:55:26 dec x1 lane off TypeError: 'NoneType' object is not subscriptable
+23:55:27 dec x2 lane off TypeError: 'NoneType' object is not subscriptable
+23:55:27 dec x8 lane off TypeError: 'NoneType' object is not subscriptable
+00:08:01 bench rc=0 cell 4 spark-mia-lane: page cache kept, boot 61.04 s, bench 62.42 s; decode.code.x1=81.4 decode.chat.x1=81.3 decode.code.x2=144.1 decode.chat.x2=143.1 cold.8192=5746.0 cold.32768=5647.0 unequal=0|cell 5 spark-mia: page cache kept, boot 61.10 s, bench 62.26 s; decode.code.x1=81.5 decode.chat.x1=81.4 decode.code.x2=144.2 decode.chat.x2=143.5 cold.8192=5756.0 cold.32768=5651.0 unequal=0|cell 6 spark-mia-control: page cache kept, boot 59.03 s, bench 62.42 s; decode.code.x1=81.4 decode.chat.x1=81.4 decode.code.x2=144.1 decode.chat.x2=144.1 cold.8192=5701.0 cold.32768=5630.0 unequal=0|receipt: logs/w29-bench-mia-lane-receipt.json|| arm | decode.code.x1 | decode.chat.x1 | decode.code.x2 | decode.chat.x2 | cold.8192 | cold.32768 |||---|---|---|---|---|---|---||| spark-mia-control | 81.6 (+0.1%) | 81.4 (+0.1%) | 143.8 (-0.7%) | 144.3 (+0.1%) | 5722.5 (-0.3%) | 5636.0 (-0.1%) ||| spark-mia | 81.6 (+0.0%) | 81.3 (+0.0%) | 144.8 (+0.0%) | 144.2 (+0.0%) | 5741.5 (+0.0%) | 5639.5 (+0.0%) ||| spark-mia-lane | 81.5 (-0.0%) | 81.4 (+0.2%) | 145.0 (+0.1%) | 144.0 (-0.1%) | 5742.0 (+0.0%) | 5644.0 (+0.1%) |||control spark-mia-control moved decode.code.x1 -0.6%, decode.chat.x1 +0.0%, decode.code.x2 +0.3%, decode.chat.x2 -0.3%, cold.8192 -0.7%, cold.32768 -0.2%|spark-mia-lane against spark-mia, bar 3.0%: no difference; decode.code.x1 -0.0%|
+00:08:01 window 29 done

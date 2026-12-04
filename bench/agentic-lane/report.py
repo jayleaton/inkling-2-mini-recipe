@@ -62,24 +62,30 @@ def bootstrap(values: list[float], estimate=statistics.fmean) -> tuple[float, fl
     return draws[int(0.025 * RESAMPLES)], draws[int(0.975 * RESAMPLES) - 1]
 
 
+def control(rows: list[dict]) -> str:
+    """The lane-off arm: A on spark, N on spark-mia-lane (Mia's AI Lab's engine)."""
+    return "N" if any(r["arm"] == "N" for r in rows) else "A"
+
+
 def treated(rows: list[dict]) -> str:
-    """The arm the rows pair with A: B (the client opts in) or E (the engine arms the lane)."""
-    others = sorted({r["arm"] for r in rows} - {"A"})
+    """The arm the rows pair with the control: B (the client opts in), E or S (the engine arms the lane), or M."""
+    c = control(rows)
+    others = sorted({r["arm"] for r in rows} - {c})
     if len(others) > 1:
-        raise SystemExit(f"rows hold more than one arm beside A: {others}")
+        raise SystemExit(f"rows hold more than one arm beside {c}: {others}")
     return others[0] if others else "B"
 
 
 def pairs(rows: list[dict]) -> tuple[list[tuple[dict, dict]], list[dict]]:
     """(A row, treated row) for each task and replicate both arms finished; and the rows of pairs a cut left out."""
-    t = treated(rows)
+    t, c = treated(rows), control(rows)
     by: dict[tuple, dict[str, dict]] = {}
     for row in rows:
         by.setdefault((row["task"], row["rep"]), {})[row["arm"]] = row
     kept, left_out = [], []
     for both in by.values():
-        if len(both) == 2 and not both["A"].get("cut") and not both[t].get("cut"):
-            kept.append((both["A"], both[t]))
+        if len(both) == 2 and not both[c].get("cut") and not both[t].get("cut"):
+            kept.append((both[c], both[t]))
         else:
             left_out += list(both.values())
     return kept, left_out
@@ -149,6 +155,7 @@ def analyse(rows: list[dict]) -> dict:
     t = treated(rows)
     out: dict = {
         "treated": t,
+        "control": control(rows),
         "rows": len(rows),
         "overall": compare(kept),
         "costs": costs(kept),
@@ -169,7 +176,7 @@ def analyse(rows: list[dict]) -> dict:
         if r.get("cut")
     ]
     out["left_out_rows"] = len(left_out)
-    for arm in ("A", t):
+    for arm in (control(rows), t):
         mine = [r for r in rows if r["arm"] == arm]
         out[f"tools_{arm}"], out[f"finishes_{arm}"] = tally(mine, "tools"), tally(mine, "finishes")
         out[f"request_errors_{arm}"] = sum(r.get("errors", 0) for r in mine)
@@ -194,9 +201,9 @@ def line(name: str, c: dict) -> str:
 
 
 def markdown(result: dict) -> str:
-    t = result.get("treated", "B")
+    t, a = result.get("treated", "B"), result.get("control", "A")
     out = [
-        f"| | pairs | A, lane off | {t}, lane on | {t} - A, points (95%) | {t} wins / A wins | McNemar p |",
+        f"| | pairs | {a}, lane off | {t}, lane on | {t} - {a}, points (95%) | {t} wins / {a} wins | McNemar p |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     out.append(line("all", result["overall"]))
@@ -205,7 +212,7 @@ def markdown(result: dict) -> str:
     out += [line(f"ran on {m}", c) for m, c in result["by_machine"].items()]
     out += [
         "",
-        f"| per run | A median | {t} median | median of {t} - A (95%) | A total | {t} total |",
+        f"| per run | {a} median | {t} median | median of {t} - {a} (95%) | {a} total | {t} total |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for name, c in result["costs"].items():

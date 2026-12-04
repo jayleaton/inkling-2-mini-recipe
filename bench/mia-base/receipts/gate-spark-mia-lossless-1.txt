@@ -1,0 +1,8 @@
+inkling-2-mini: kit 539b913993818185569f4a84936b36ec85b3ee26
+FAIL conformance: 1 passed of drafted, repeat, concurrent, refusals, cancel; 5/5 plants red; resumed, evict not run (no fresh URL); FAIL drafted, repeat, concurrent, cancel: (277.54 s)
+FAIL hashes: 0/12 equal; fibonacci-raw greedy seed 1234: got 6667e139c86e, expected 000000000000; fibonacci-raw sampled seed 1234: got 88f266a3a0ca, expected 000000000000; fibonacci-raw sampled seed 1235: got 2411198dbc22, expected 000000000000; fibonacci-raw sampled seed 1236: got 77ca9609650f, expected 000000000000 (45.74 s)
+FAIL nondeterminism: 16 copies of fibonacci-raw (up to 16 open at once); sampled: 7 different outputs over 8 copies (24.29 s)
+PASS canary: 3/3 probes (3.71 s)
+SKIP mmlu: needs --mmlu (0.00 s)
+PASS tools: 2/2 chains (6.81 s)
+gate: 2 passed, 3 failed, 1 skipped in 358.09 s
