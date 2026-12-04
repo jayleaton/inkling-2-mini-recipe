@@ -1,0 +1,121 @@
+{
+  "benchId": "f64ecccc-260f-40db-815a-e3d1f51b2988",
+  "sparkId": "bench",
+  "status": "completed",
+  "startedAt": 1796312791787,
+  "completedAt": 1796312808514,
+  "config": {
+    "port": 18888,
+    "modelId": "Inkling-2-Mini",
+    "concurrencies": [
+      1,
+      2
+    ],
+    "maxTokens": 400,
+    "promptType": "prose",
+    "temperature": 0.7,
+    "thinking": true,
+    "topK": 20
+  },
+  "progress": {
+    "currentConcurrency": null,
+    "completedLevels": 2,
+    "totalLevels": 2,
+    "message": "Done",
+    "liveTps": null,
+    "prefill": null
+  },
+  "results": [
+    {
+      "concurrency": 1,
+      "streamsOk": 1,
+      "streamsFailed": 0,
+      "meanDecodeTps": 56.1,
+      "medianDecodeTps": 56.1,
+      "minDecodeTps": 56.1,
+      "maxDecodeTps": 56.1,
+      "meanTtftMs": 114.41,
+      "medianTtftMs": 114.41,
+      "aggregateDecodeTps": 56.1,
+      "meanPrefillTps": 402.05,
+      "medianPrefillTps": 402.05,
+      "aggregatePrefillTps": 402.05,
+      "totalPrefillTokens": 46,
+      "totalDecodeTokens": 399,
+      "totalCompletionTokens": 400,
+      "durationMs": 7228.2,
+      "error": null,
+      "streams": [
+        {
+          "index": 0,
+          "ttftContentMs": null,
+          "reasoningChunks": 144,
+          "ttftMs": 114.41,
+          "decodeTps": 56.1,
+          "decodeTokens": 399,
+          "completionTokens": 400,
+          "prefillTps": 402.05,
+          "prefillTokens": 46,
+          "cachedTokens": 45,
+          "totalMs": 7227.4,
+          "error": null
+        }
+      ],
+      "model": "Inkling-2-Mini"
+    },
+    {
+      "concurrency": 2,
+      "streamsOk": 2,
+      "streamsFailed": 0,
+      "meanDecodeTps": 48.23,
+      "medianDecodeTps": 48.23,
+      "minDecodeTps": 47.98,
+      "maxDecodeTps": 48.48,
+      "meanTtftMs": 372.65,
+      "medianTtftMs": 372.65,
+      "aggregateDecodeTps": 95.97,
+      "meanPrefillTps": 142.23,
+      "medianPrefillTps": 142.23,
+      "aggregatePrefillTps": 284.04,
+      "totalPrefillTokens": 106,
+      "totalDecodeTokens": 798,
+      "totalCompletionTokens": 800,
+      "durationMs": 8689.26,
+      "error": null,
+      "streams": [
+        {
+          "index": 0,
+          "ttftContentMs": null,
+          "reasoningChunks": 137,
+          "ttftMs": 373.04,
+          "decodeTps": 47.98,
+          "decodeTokens": 399,
+          "completionTokens": 400,
+          "prefillTps": 142.08,
+          "prefillTokens": 53,
+          "cachedTokens": 14,
+          "totalMs": 8688.85,
+          "error": null
+        },
+        {
+          "index": 1,
+          "ttftContentMs": 7509.75,
+          "reasoningChunks": 123,
+          "ttftMs": 372.25,
+          "decodeTps": 48.48,
+          "decodeTokens": 399,
+          "completionTokens": 400,
+          "prefillTps": 142.38,
+          "prefillTokens": 53,
+          "cachedTokens": 14,
+          "totalMs": 8603.13,
+          "error": null
+        }
+      ],
+      "model": "Inkling-2-Mini"
+    }
+  ],
+  "error": null,
+  "durationMs": 16727,
+  "owner": null
+}

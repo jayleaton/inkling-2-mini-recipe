@@ -1,0 +1,4 @@
+FAIL drafted == plain: 5/10 equal, 5 unequal, 0 unverified; 429 of 781 drafts accepted
+FAIL repeat == first: 8/10 equal, 2 unequal, 0 unverified; another seed differs
+FAIL concurrent == solo: 57/76 equal, 19 unequal, 0 unverified (levels [1, 2, 4, 8], drafted and plain, 16 with a long prompt among decoders); chat requests open at once: 2 to 8
+inkling-2-mini: 0 passed, 3 failed, 0 skipped

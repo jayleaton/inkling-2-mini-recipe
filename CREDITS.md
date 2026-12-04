@@ -1,77 +1,88 @@
 # Credits
 
-This recipe is a manifest and a few patches. Almost everything that makes it work was built by others.
+This recipe is a manifest, a few patches and the evidence for them. Almost everything that makes it work was built by
+others.
 
-## The reference recipe
+## Mia's AI Lab: the Spark recipe this one is built on
 
-**Mia's AI Lab** ([MiaAI-Lab](https://github.com/MiaAI-Lab)) built the
-[Inkling 2 Mini DGX Spark recipe](https://github.com/MiaAI-Lab/Inkling-2-Mini-DGX-Spark-TensorFold) this one follows. It
-showed what Mini on one Spark can do and which features matter, and its patches are the reference for the CUDA features
-this recipe still lacks. It was built on **Jürgen Schmied**'s ([jschmied](https://github.com/jschmied)) Inkling 2 Mini
-CUDA engine ([#4441](https://github.com/ashhart/TensorFold/pull/4441), closed), the first to serve Mini on one GB10.
-None of its patches or scripts are carried here, because upstream main does not hold #4441; see
-[the recipe before this one](#the-recipe-before-this-one).
+The Spark engine is **Mia's AI Lab**'s ([MiaAI-Lab](https://github.com/MiaAI-Lab))
+[Inkling 2 Mini DGX Spark recipe](https://github.com/MiaAI-Lab/Inkling-2-Mini-DGX-Spark-TensorFold), v3.5 at
+`3c1c460c`, Apache-2.0.
+
+- **What we carry.** Her patches `0001`-`0050` are in [`patches/mia`](patches/mia), unmodified. Her default and
+  lossless settings are the `spark-mia` profiles.
+- **What it runs on.** **Jürgen Schmied**'s ([jschmied](https://github.com/jschmied)) Inkling 2 Mini CUDA engine
+  ([TensorFold #4441](https://github.com/ashhart/TensorFold/pull/4441), `dc2ca8a1`).
+- **Its own files.** Her LICENSE, NOTICE and CREDITS.md are carried unchanged in [`patches/mia/`](patches/mia).
+- **Her speeds are hers.**
+
+Her recipe credits the following, and so does this one:
+
+- **professorpalmer** ([kintsugi-method](https://github.com/professorpalmer/kintsugi-method)): the stray-call rescue,
+  her patch `0050`.
+- **Jürgen Schmied**: the Mini CUDA engine "C4" (#4441), Mini's shapes on the attention kernels (#4364), the stored
+  NVFP4 and MXFP8 experts (#4365), and the lead branch's fixes (#4640).
+- **ajensenwaud**: Inkling 2's reply split (#4124), its CUDA attention kernels (#4125), and its embedding, mix, conv,
+  router, SwiGLU and pick kernels (#4126). Also Inkling 2 Small's DSpark drafter kernels (#4128).
+- **BlivionIaG**: Inkling 2 Mini on Metal with its DSpark drafter (#4337).
+- **sethforprivacy**: the DSpark fixes on Metal (#4447) and Mini's serving fixes.
+- **The TensorFold contributors**: the GLM-5.3-Flash CUDA DFlash2 drafter that her drafter ports.
+- **tonyd2wild**: an independent Inkling 2 Mini DFlash2 patch
+  ([Inkling-2-Mini-NVFP4-DGX-Spark](https://github.com/tonyd2wild/Inkling-2-Mini-NVFP4-DGX-Spark)).
+- **gilby**: Mini's Metal kernels, the DSpark prompt cache and snapshot fixes.
+- **akol1**: the plan for Inkling 2 Mini on CUDA and Metal (#4274).
+- **SvangenStudios**: the reply-grammar leak fix.
+- **plotarmordev**: the fused prompt loop gates and 8,192-row prompt chunks (her PRs #6 and #7).
+- **knapcio** ([Inkling-2-Mini-1x-DGX-Spark](https://github.com/knapcio/Inkling-2-Mini-1x-DGX-Spark), MIT): the hot
+  vocabulary list and the single-Spark speed levers her `0031`-`0042` adapt.
+- **Andy Shu** ([blaesus](https://github.com/blaesus); [dsgb10](https://github.com/blaesus/dsgb10) /
+  [pico](https://github.com/Picom-code/pico-dgx-ds4), MIT): the lossless 12-bit `bf16x` format.
+- **Sun et al.**: "Block Verification Accelerates Speculative Decoding" (ICLR 2025).
+- **[Basalt](https://github.com/jesdga95/basalt)** by jesdga95: the Blackwell prefill and chunking ideas.
+- **Blackfrost**: `Inkling-2-Mini-Derisked`, the checkpoint behind her published speeds.
+- **[xgrammar](https://github.com/mlc-ai/xgrammar)** (MLC-AI), **[libjpeg-turbo](https://libjpeg-turbo.org)**,
+  **[libwebp](https://chromium.googlesource.com/webm/libwebp)**, **[Zig](https://ziglang.org)** and **NVIDIA** (the
+  PyTorch container and Model Optimizer).
 
 ## Model
 
-- **[Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini)** by Thinking Machines Lab: the looped mixture-of-experts model,
-  its ModelOpt NVFP4/MXFP8 checkpoint, chat template and MTP module. Apache-2.0, with Thinking Machines Lab's
-  [Model Acceptable Use Policy](https://thinkingmachines.ai/model-acceptable-use-policy/).
-- **[Inkling-2-Mini-DFlash2](https://huggingface.co/incoai/Inkling-2-Mini-DFlash2)** by Inco AI ([incoai](https://huggingface.co/incoai)):
-  the DFlash 2 draft model `mac` drafts with, and the DFlash 2 method ([DFlash 2: Keep Drafting Parallel](https://inco.ai/blog/dflash2/)).
-  Apache-2.0, read unmodified.
-- **[DFlash](https://github.com/z-lab/dflash)** by Jian Chen, Yesheng Liang and Zhijian Liu (z-lab, MIT): the block-diffusion drafting method
-  DFlash 2 builds on.
+- **[Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini)** by Thinking Machines Lab: the looped
+  mixture-of-experts model, with its checkpoint, chat template and MTP module. It is Apache-2.0, with Thinking Machines
+  Lab's [Model Acceptable Use Policy](https://thinkingmachines.ai/model-acceptable-use-policy/).
+- **[Inkling-2-Mini-DFlash2](https://huggingface.co/incoai/Inkling-2-Mini-DFlash2)** by Inco AI
+  ([incoai](https://huggingface.co/incoai)): the DFlash 2 draft model both platforms draft with, and the DFlash 2
+  method ([DFlash 2: Keep Drafting Parallel](https://inco.ai/blog/dflash2/)). It is Apache-2.0 and is read unmodified.
+- **[DFlash](https://github.com/z-lab/dflash)** by Jian Chen, Yesheng Liang and Zhijian Liu (z-lab, MIT): the
+  block-diffusion drafting method that DFlash 2 builds on.
 
 ## Engine
 
-- **[TensorFold](https://github.com/ashhart/TensorFold)** by Ash ([ashhart](https://github.com/ashhart)) and the TensorFold
-  contributors: the engine, its lane host and drafter interface, and the Inkling 2 family on Metal and CUDA that both profiles serve
-  unpatched apart from the series below. Apache-2.0 (code before 0.6.0 also MIT).
-- **[xgrammar](https://github.com/mlc-ai/xgrammar)** by the MLC-AI team (Apache-2.0): `libtfgrammar`, the kit's addon, for structured output.
-- **[Zig](https://ziglang.org)** by the Zig Software Foundation and contributors.
+**[TensorFold](https://github.com/ashhart/TensorFold)** by Ash ([ashhart](https://github.com/ashhart)) and the
+TensorFold contributors. It provides:
 
-## Patches
+- the engine;
+- its lane host and drafter interface;
+- the Inkling 2 family on Metal and CUDA.
 
-- `metal` 0001: **Seth For Privacy** ([sethforprivacy](https://github.com/sethforprivacy)), the window fit that prices a drafted token at a
-  token's bytes ([#4622](https://github.com/ashhart/TensorFold/pull/4622), open upstream), rebased onto main.
-- `metal` 0002: **Christian Schröder** ([cwschroeder](https://github.com/cwschroeder)), the native Metal DFlash 2 drafter for
-  `DFlash2DraftModel` folders, its weights and config validation, kernels and adaptive depth timing
-  ([#4917](https://github.com/ashhart/TensorFold/pull/4917), merged upstream after this recipe's pin), rebased onto the pin.
-- `cuda` 0001: Jay Leaton, Mini's kept states on disk, written for main's Mini engine. It joins TensorFold's NVMe session tier: Ash's
-  ([ashhart](https://github.com/ashhart)) kept states written behind to disk (`native/cuda_disk.zig`) and Jürgen Schmied's
-  ([jschmied](https://github.com/jschmied)) one kept image for states in device buffers (`native/cuda_kept.zig`,
-  [#3135](https://github.com/ashhart/TensorFold/pull/3135)).
-- `cuda` 0002: Jay Leaton, masked rows for main's Mini engine, drawn by TensorFold's shared host row sampler (`lanes.sampling_row`).
-- `cuda` 0003-0006: Jay Leaton, the compute lane, ported from the
-  [DeepSeek V4.1 Spark kit](https://github.com/jayleaton/deepseek-v41-tensorfold-spark) (its TensorFold commits `bc36b025f`, `7211fc665` and
-  `3adb042bb`), served for any lane-hosted family. It builds on TensorFold's lane host, engine API and HTTP server, by Ash with
-  [laudney](https://github.com/laudney), [BobClawblaw](https://github.com/BobClawblaw) and [plotarmordev](https://github.com/plotarmordev).
-- `cuda` 0007: Jay Leaton, undeclared function calls as vLLM returns them, on main's Inkling 2 reply reader.
-- `cuda` 0008-0009: Jay Leaton, the in-model runner and S3, the tool-full range `3adb042bb..01a62132c` of the DeepSeek V4.1 branch without
-  its family wiring. The runner's circuit and graph bank are compiled from **[Qwenputer](https://github.com/divagr18/qwenputer)** by Divyansh
-  Agrawal ([divagr18](https://github.com/divagr18)), MIT, revision `bec1a0c`; its notice ships in the patched tree's `LICENSES/`.
-- `cuda` 0010-0016: **netrunner** ([plotarmordev](https://github.com/plotarmordev)), Mini's DSpark serving on CUDA
-  ([#5197](https://github.com/ashhart/TensorFold/pull/5197), open upstream), on **Anders** ([ajensenwaud](https://github.com/ajensenwaud))'s
-  batched DSpark kernels ([#4858](https://github.com/ashhart/TensorFold/pull/4858), merged upstream after this recipe's pin), cherry-picked
-  onto this series.
-- `cuda` 0017-0024: **Anders** ([ajensenwaud](https://github.com/ajensenwaud)), the CUDA vision tower sized and normed from the config, its attention on the core ViT kernel and one
-  image-rows module, from [#5059](https://github.com/ashhart/TensorFold/pull/5059) (open upstream); 0018 keeps only its image refusal tests.
-- `cuda` 0025-0026: Jay Leaton, images on main's one-GPU Mini engine: the tower at Mini's widths, spliced into each prompt chunk as Metal's
-  Mini does.
-- `cuda` 0027-0030: Jay Leaton, the compute lane's fixes, on the lane of 0003-0006.
+It is Apache-2.0; code from before 0.6.0 is also MIT.
 
-## The recipe before this one
+## This recipe's patches
 
-This recipe replaces a fork of **Mia's AI Lab**'s ([MiaAI-Lab](https://github.com/MiaAI-Lab))
-[Inkling 2 Mini DGX Spark recipe](https://github.com/MiaAI-Lab/Inkling-2-Mini-DGX-Spark-TensorFold). None of its patches or scripts are
-carried here: they were built on **Jürgen Schmied**'s Inkling 2 Mini CUDA engine
-([#4441](https://github.com/ashhart/TensorFold/pull/4441), closed), which upstream main does not hold. Mia's DFlash 2, vision, fp8 KV and
-structured-output patches, and the work her recipe credits, are the reference for the CUDA features this recipe still lacks:
-**Anders** ([ajensenwaud](https://github.com/ajensenwaud)), the Inkling 2 kernels and reply parser; **Tech2wild**
-([tonyd2wild](https://github.com/tonyd2wild)), the
-[Inkling 2 Mini DFlash2 patch](https://github.com/tonyd2wild/Inkling-2-Mini-NVFP4-DGX-Spark) and the NVFP4 head; **Jesús Gulfo**
-([jesdga95](https://github.com/jesdga95)), [Basalt](https://github.com/jesdga95/basalt)'s Blackwell prefill and chunking ideas;
-[SvangenStudios](https://github.com/SvangenStudios), the reply-grammar leak fix; and [BlivionIaG](https://github.com/BlivionIaG),
-**Seth For Privacy** ([sethforprivacy](https://github.com/sethforprivacy)), [gilby](https://github.com/gilby) and
-[akol1](https://github.com/akol1).
+- **`metal` 0001**: **Seth For Privacy** ([sethforprivacy](https://github.com/sethforprivacy)). The window fit that
+  prices a drafted token at a token's bytes ([#4622](https://github.com/ashhart/TensorFold/pull/4622)), rebased onto
+  main.
+- **`metal` 0002**: **Christian Schröder** ([cwschroeder](https://github.com/cwschroeder)). The native Metal DFlash 2
+  drafter ([#4917](https://github.com/ashhart/TensorFold/pull/4917)), rebased onto the pin.
+- **`mia-lane` 0001-0012**: Jay Leaton. The Compute Lane and its fixes on Mia's AI Lab's engine.
+  - **Origin.** It is ported from the
+    [DeepSeek V4.1 Spark kit](https://github.com/jayleaton/deepseek-v41-tensorfold-spark) (its TensorFold commits
+    `bc36b025f`, `7211fc665` and `3adb042bb`).
+  - **What it builds on.** TensorFold's lane host, engine API and HTTP server, by Ash with
+    [laudney](https://github.com/laudney), [BobClawblaw](https://github.com/BobClawblaw) and
+    [plotarmordev](https://github.com/plotarmordev).
+  - **0012.** It keeps her `0050`'s stray-call reading as it is, and adds the lane's case beside it under her switch
+    name. That reading was designed by professorpalmer.
+
+## The kit
+
+The TensorFold recipe kit is by Jay Leaton. It is Apache-2.0, and its release is carried in `kit/`.

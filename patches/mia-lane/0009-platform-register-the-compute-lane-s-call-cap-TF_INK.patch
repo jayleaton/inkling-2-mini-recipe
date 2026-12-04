@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jay Leaton <58495321+jayleaton@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 10:29:44 +0700
+Subject: [PATCH] platform: register the compute lane's call cap,
+ TF_INKLING2_COMPUTE_LANE_MAX_CALLS
+
+The lane reads it (default 8 calls a reply), and a recipe can only set a name the tree registers. Unset, the
+cap and every reply are as before.
+---
+ zig/src/platform/environment.zig      | 1 +
+ zig/src/platform/environment_test.zig | 2 ++
+ 2 files changed, 3 insertions(+)
+
+diff --git a/zig/src/platform/environment.zig b/zig/src/platform/environment.zig
+index 35a830d432..921b8969b9 100644
+--- a/zig/src/platform/environment.zig
++++ b/zig/src/platform/environment.zig
+@@ -42,6 +42,7 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_FLASHNEXT_BATCH_DRAWS", .scope = .cuda, .kind = .flag, .blank_default = false, .forms = "0 or 1 (0 restores per-stream Flash Next row draws; default 1)" },
+     .{ .name = "TF_STARTUP_RECEIPT", .scope = .common, .kind = .flag, .forms = "0 or 1 (opt-in startup and first completion receipts)" },
+     .{ .name = "TF_SHARED_PRICE_LOG", .scope = .common, .kind = .flag, .forms = "0 or 1 (1 logs the shared plain price, a line a round)" },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", .scope = .common, .kind = .u32, .min = 1, .max = 1024, .blank_default = false, .forms = "a whole count of built-in calls a reply runs, from 1 to 1024 (unset: 8)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_STATE", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 gives a built-in call what the reply's earlier clean calls defined, by running them again first; unset: each call alone)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 answers a built-in call whose JSON is broken with a tool error; unset: the reply ends there)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 starts a compute lane job's OpenBLAS, OpenMP and MKL with one thread; unset: a thread a CPU)" },
+diff --git a/zig/src/platform/environment_test.zig b/zig/src/platform/environment_test.zig
+index 731773479e..623ea9392d 100644
+--- a/zig/src/platform/environment_test.zig
++++ b/zig/src/platform/environment_test.zig
+@@ -55,6 +55,8 @@ const valid = [_]Case{
+     .{ .name = "TENSORFOLD_TOOL_ID_KEY_FILE", .raw = "/etc/tensorfold/tool id.key", .n = 0 },
+     .{ .name = "TF_STARTUP_RECEIPT", .raw = "0", .n = 0 },
+     .{ .name = "TF_STARTUP_RECEIPT", .raw = "1", .n = 1 },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", .raw = "8", .n = 8 },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", .raw = "16", .n = 16 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_STATE", .raw = "0", .n = 0 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_STATE", .raw = "1", .n = 1 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS", .raw = "0", .n = 0 },

@@ -1,17 +1,17 @@
-# Inkling 2 Mini on TensorFold: one Mac (Metal) and one DGX Spark (CUDA), each on upstream main plus this recipe's
-# own patches. recipe update-engine --engine NAME moves a pin to main's head and records the tree it gives.
+# Inkling 2 Mini on TensorFold: one Apple Silicon Mac (Metal) and one DGX Spark (CUDA, Mia's AI Lab's recipe plus the
+# Compute Lane). recipe update-engine --engine NAME moves a pin to its upstream's head and records the tree it gives.
 
 [recipe]
 name = "inkling-2-mini"
 model = "thinkingmachines/Inkling-2-Mini"
 model_type = "inkling2_loop"
 format = "modelopt-mixed"      # CUDA's name for the checkpoint; Metal's is set on its engine
-ships = ["mac", "spark"]
+ships = ["mac", "spark-mia-lane"]
 served_name = "Inkling-2-Mini"
 port = 8888
 
 [kit]
-rev = "539b913993818185569f4a84936b36ec85b3ee26"
+rev = "e98657ddfadecf099511c2b888268c4c5369a671"
 testkit = ">=0.1,<1"
 
 # Apple Silicon: upstream main + patches/metal 0001-0002 (the window fit with a drafter, the native DFlash 2 drafter).
@@ -38,28 +38,57 @@ commit = "97787376faee5ed8466cfad57c99855e4ce2f6aa"
 steps = [["zig", "build", "grammar", "-Doptimize=ReleaseFast", "-Dxgrammar={XGRAMMAR}"]]
 outputs = ["zig-out/native/lib/libtfgrammar.dylib"]
 
-# DGX Spark: upstream main + patches/cuda (states on disk, structured output, the compute lane, the in-model runner
-# DSpark, the checkpoint's own drafter, and the vision tower on Mini's one-GPU engine).
-[engine.cuda]
-repo = "https://github.com/ashhart/TensorFold.git"
-rev = "eff4e5b7545477750df78916a0fc07eb4a69bf1e"
-tree = "15e0e007872fb753ba7cdc3df08c0eeabab41179"
-series = ["patches/cuda"]
+# Mia's AI Lab's recipe v3.5 as our base (MiaAI-Lab/Inkling-2-Mini-DGX-Spark-TensorFold at 3c1c460, Apache-2.0):
+# Jürgen Schmied's Inkling 2 Mini CUDA engine (TensorFold PR #4441 at dc2ca8a1, fetched from his fork because a PR ref
+# is not a branch) plus her patches 0001-0050 in patches/mia, as her scripts/prepare.sh builds them: optimize=fast,
+# fatbins and native, and sm_121a's native FP4/FP8 decode (nvcc 13.2 or later; NATIVE_FP_DECODE=false builds the
+# generic decode, the same results).
+[engine.mia]
+backend = "cuda"
+format = "modelopt-nvfp4"   # the format its binary names this checkpoint
+repo = "https://github.com/jschmied/TensorFold.git"
+rev = "dc2ca8a1785df6ee5c8489ee7cd18e29cf7b4568"
+tree = "3d60c9a768042b094f753555a1baac3aff877965"
+series = ["patches/mia"]
 
-# vars are defaults the environment overrides (NVCC=... recipe prepare).
-[engine.cuda.build]
-vars = { NVCC = "/usr/local/cuda/bin/nvcc", GPU = "spark" }
+[engine.mia.build]
+vars = { NVCC = "/usr/local/cuda/bin/nvcc", NATIVE_FP_DECODE = "true" }
 executables = ["NVCC"]
-steps = [["zig", "build", "-Dgpu={GPU}", "-Dnvcc={NVCC}"]]
+steps = [["zig", "build", "-Dnvcc={NVCC}", "-Doptimize=fast", "-Dnative-fp-decode={NATIVE_FP_DECODE}", "fatbins", "native"]]
 outputs = ["zig-out/native/bin/tensorfold-native"]
 
-[[engine.cuda.build.addon]]
+[[engine.mia.build.addon]]
 name = "xgrammar"
 var = "XGRAMMAR"
 repo = "https://github.com/mlc-ai/xgrammar"
 tag = "v0.2.8"
 commit = "97787376faee5ed8466cfad57c99855e4ce2f6aa"
-steps = [["zig", "build", "grammar", "-Dxgrammar={XGRAMMAR}"]]
+steps = [["zig", "build", "grammar", "-Dxgrammar={XGRAMMAR}", "-Doptimize=ReleaseFast"]]
+outputs = ["zig-out/native/lib/libtfgrammar.so"]
+
+# engine mia plus patches/mia-lane 0001-0012: the Compute Lane and its fixes, on her engine. The same pin, build and
+# addon as engine mia; spark-mia keeps its tree.
+[engine.mia-lane]
+backend = "cuda"
+format = "modelopt-nvfp4"
+repo = "https://github.com/jschmied/TensorFold.git"
+rev = "dc2ca8a1785df6ee5c8489ee7cd18e29cf7b4568"
+tree = "e0f0358a5a8fa547048a8971fddfccecae92491f"
+series = ["patches/mia", "patches/mia-lane"]
+
+[engine.mia-lane.build]
+vars = { NVCC = "/usr/local/cuda/bin/nvcc", NATIVE_FP_DECODE = "true" }
+executables = ["NVCC"]
+steps = [["zig", "build", "-Dnvcc={NVCC}", "-Doptimize=fast", "-Dnative-fp-decode={NATIVE_FP_DECODE}", "fatbins", "native"]]
+outputs = ["zig-out/native/bin/tensorfold-native"]
+
+[[engine.mia-lane.build.addon]]
+name = "xgrammar"
+var = "XGRAMMAR"
+repo = "https://github.com/mlc-ai/xgrammar"
+tag = "v0.2.8"
+commit = "97787376faee5ed8466cfad57c99855e4ce2f6aa"
+steps = [["zig", "build", "grammar", "-Dxgrammar={XGRAMMAR}", "-Doptimize=ReleaseFast"]]
 outputs = ["zig-out/native/lib/libtfgrammar.so"]
 
 [weights]
@@ -76,7 +105,7 @@ tool_chains = "gates/tool_chains.json"
 
 # The first cell decides "better"; any cell the bar below decides "worse".
 [bench]
-cells = ["decode.code.x1", "decode.chat.x1", "decode.code.x2", "decode.chat.x2"]
+cells = ["decode.code.x1", "decode.chat.x1", "decode.code.x2", "decode.chat.x2", "cold.8192", "cold.32768"]
 rounds = 2
 bar = 0.03
 control = true
@@ -94,38 +123,63 @@ context = 131072
 parallel = 2
 flags = { no-update-check = true, max-tokens = 32768, thinking = true, temperature = "1.0", top-p = "1.0", top-k = 0, drafter = "incoai/Inkling-2-Mini-DFlash2", vision = true }
 
-# One DGX Spark: 2 chats at 131,072 tokens, kept conversation states on the NVMe under the recipe's .recipe/ folder,
-# DSpark (patches/cuda 0010-0016) drafting from the checkpoint's mtp.safetensors, images (0017-0026), and the compute
-# lane (0003-0006) with its fixes (0027-0030): code_interpreter calls run in a sandbox inside the reply, and the engine
-# arms it for every thinking chat, its built-in tool declared in one line (0031-0032).
-[profile.spark]
-engine = "cuda"
+# Mia's AI Lab's default configuration (her scripts/config.sh and start.sh at v3.5): 8 chats at 262,144 tokens, fp8
+# attention caches, the DFlash 2 drafter, images, and her three lossy prompt and projection switches (mode mia).
+[profile.spark-mia]
+engine = "mia"
 topology = {}
-context = 131072
-parallel = 2
-flags = { no-update-check = true, max-tokens = 32768, thinking = true, temperature = "1.0", top-p = "1.0", top-k = 0, prompt-cache-disk = ".recipe/sessions", drafter = "{model}", vision = true }
+context = 262144
+parallel = 8
+flags = { max-tokens = 32768, thinking = true, temperature = "1.0", top-p = "1.0", top-k = 0, drafter = "incoai/Inkling-2-Mini-DFlash2", vision = true, kv-cache = "fp8" }
+mode = { mia = "default" }
+
+# Her configuration for exact serving (her README): bf16 caches, 4 chats, and the three switches off.
+[profile.spark-mia-lossless]
+inherits = "spark-mia"
+parallel = 4
+flags = { kv-cache = false }
+mode = { mia = "lossless" }
+
+# The Spark default: spark-mia, Mia's AI Lab's default, plus our compute lane (engine mia-lane): code_interpreter calls
+# run in a sandbox inside the reply, the engine arms it for every thinking chat with its built-in tool in one line
+# (docs/compute-lane.md).
+[profile.spark-mia-lane]
+inherits = "spark-mia"
+engine = "mia-lane"
 settings = { TF_INKLING2_COMPUTE_LANE = "1", TF_INKLING2_COMPUTE_LANE_BLAS_THREADS = "1", TF_INKLING2_COMPUTE_LANE_CALL_ERRORS = "1", TF_INKLING2_COMPUTE_LANE_STATE = "1", TF_INKLING2_COMPUTE_LANE_MAX_CALLS = "16", TF_INKLING2_COMPUTE_LANE_DEFAULT = "1", TF_INKLING2_COMPUTE_LANE_SHORT_TOOL = "1" }
 
-# spark without its drafter, the base recipe bench spark-plain spark measures DSpark against.
-[profile.spark-plain]
-inherits = "spark"
-flags = { drafter = false }
+# Mia's AI Lab's engine settings, exactly as her start.sh passes them. default: FP8 attention projections (her 0012),
+# tensor-core prompt experts on NVFP4/MXFP8 rows (0015) and FP8 tensor-core prompt projections (0023), all three lossy;
+# lossless: the three off. TENSORFOLD_MEMORY_RESERVE_GIB is her memory floor.
+[[mode]]
+slot = "mia"
+value = "default"
+applies = "single"
+sets = { TF_INKLING2_ATTN_FP8 = "1", TF_INKLING2_PREFILL_TC = "1", TF_INKLING2_ATTN_FP8_TC = "1", TENSORFOLD_MEMORY_RESERVE_GIB = "9" }
+receipt = "receipts/gate-spark-mia.json"
+expires = "2027-06-03"
 
-
+[[mode]]
+slot = "mia"
+value = "lossless"
+applies = "single"
+sets = { TF_INKLING2_ATTN_FP8 = "0", TF_INKLING2_PREFILL_TC = "0", TF_INKLING2_ATTN_FP8_TC = "0", TENSORFOLD_MEMORY_RESERVE_GIB = "9" }
+receipt = "receipts/gate-spark-mia-lossless.json"
+expires = "2027-06-03"
 
 [[switch]]
 name = "TF_INKLING2_COMPUTE_LANE"
 kind = "product"
-reason = "code_interpreter calls run in a Landlock and seccomp sandbox inside the reply; its ABBA against spark on one GB10 found no difference on every cell, with equal token hashes"
-doc = "README.md#switches"
+reason = "code_interpreter calls run in a Landlock and seccomp sandbox inside the reply; recipe bench spark-mia against spark-mia-lane on one GB10 found no difference on every cell, with equal token hashes"
+doc = "docs/compute-lane.md#switches"
 hardware = ["gb10x1"]
-receipt = "receipts/bench-spark-lane.json"
+receipt = "bench/mia-lane/receipts/w29-bench-mia-lane-receipt.json"
 
 [[switch]]
 name = "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS"
 kind = "product"
 reason = "a lane job's numpy starts its BLAS with one thread, so the import fits the sandbox's 1 GiB; Q2 with no deadline on one GB10: numpy import failures 20 to 0, equal token hashes elsewhere"
-doc = "README.md#switches"
+doc = "docs/compute-lane.md#switches"
 hardware = ["gb10x1"]
 receipt = "receipts/q2-spark-lane-fixes.json"
 
@@ -133,7 +187,7 @@ receipt = "receipts/q2-spark-lane-fixes.json"
 name = "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS"
 kind = "product"
 reason = "a lane call whose JSON is broken gets a tool error, where the reply ended without an answer; equal token hashes until it triggers"
-doc = "README.md#switches"
+doc = "docs/compute-lane.md#switches"
 hardware = ["gb10x1"]
 receipt = "receipts/q2-spark-lane-fixes.json"
 
@@ -141,7 +195,7 @@ receipt = "receipts/q2-spark-lane-fixes.json"
 name = "TF_INKLING2_COMPUTE_LANE_STATE"
 kind = "product"
 reason = "a lane call sees what the reply's earlier clean calls defined; Q2 with no deadline on one GB10: NameError calls 61 to 5, accuracy 110 to 114 of 120 with the other fixes"
-doc = "README.md#switches"
+doc = "docs/compute-lane.md#switches"
 hardware = ["gb10x1"]
 receipt = "receipts/q2-spark-lane-fixes.json"
 
@@ -149,7 +203,7 @@ receipt = "receipts/q2-spark-lane-fixes.json"
 name = "TF_INKLING2_COMPUTE_LANE_MAX_CALLS"
 kind = "product"
 reason = "16 calls a reply in place of 8; Q2 with no deadline on one GB10: calls refused at the cap 21 to 10, equal token hashes in replies under 8 calls"
-doc = "README.md#switches"
+doc = "docs/compute-lane.md#switches"
 hardware = ["gb10x1"]
 receipt = "receipts/q2-spark-lane-fixes.json"
 
@@ -157,7 +211,7 @@ receipt = "receipts/q2-spark-lane-fixes.json"
 name = "TF_INKLING2_COMPUTE_LANE_DEFAULT"
 kind = "product"
 reason = "the engine arms the lane for every thinking chat, so stock agents that list no code_interpreter get it; stock OpenCode on two GB10s: stage 2 48 of 48 against 41 lane off, no lane call reached the client in 1,136 replies, stage 1 46 of 46 pairs in both arms"
-doc = "README.md#switches"
+doc = "docs/compute-lane.md#switches"
 hardware = ["gb10x1"]
 receipt = "bench/agentic-lane/receipts/short/result.json"
 
@@ -165,6 +219,6 @@ receipt = "bench/agentic-lane/receipts/short/result.json"
 name = "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL"
 kind = "product"
 reason = "the built-in tool declared in one line, 80 prompt tokens a request in place of 127; stock OpenCode on two GB10s: repo sessions +45 s against lane off (95% -27, +119) where the full description gave +74 s (+6, +156), stage 2 accuracy held at 48 of 48"
-doc = "README.md#switches"
+doc = "docs/compute-lane.md#switches"
 hardware = ["gb10x1"]
 receipt = "bench/agentic-lane/receipts/short/result.json"

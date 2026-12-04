@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jay Leaton <58495321+jayleaton@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 08:38:47 +0700
+Subject: [PATCH] server: the built-in tool in one line
+ (TF_INKLING2_COMPUTE_LANE_SHORT_TOOL)
+
+With the switch the built-in python tool is declared as "Run Python for exact computation; print() the result."
+with a bare code parameter, where the full description names the sandbox's limits and its printing rule. Arming,
+merging a client's code_interpreter, hidden calls and the declaration's place in the prompt are as before. Unset,
+every request and reply are as before.
+---
+ zig/src/core/compute_lane.zig                 |  3 ++-
+ zig/src/platform/environment.zig              |  1 +
+ zig/src/platform/environment_test.zig         |  2 ++
+ zig/src/server/cli.zig                        |  2 +-
+ .../server/compute_default_inkling2_test.zig  | 23 +++++++++++++++++--
+ zig/src/server/compute_turns.zig              | 17 +++++++++++---
+ 6 files changed, 41 insertions(+), 7 deletions(-)
+
+diff --git a/zig/src/core/compute_lane.zig b/zig/src/core/compute_lane.zig
+index 82fa80c9e4..96ffe4c134 100644
+--- a/zig/src/core/compute_lane.zig
++++ b/zig/src/core/compute_lane.zig
+@@ -20,6 +20,7 @@ pub const Config = struct {
+     one_thread: bool = false, // PREFIX_BLAS_THREADS=1: a job's numeric libraries start one thread, not one a CPU
+     call_errors: bool = false, // PREFIX_CALL_ERRORS=1: a built-in call whose JSON is broken gets a tool error, not the end
+     keep_state: bool = false, // PREFIX_STATE=1: a call sees what the reply's earlier clean calls defined (they rerun)
++    short_tool: bool = false, // PREFIX_SHORT_TOOL=1: the built-in tool's one-line declaration (compute_turns.short)
+ 
+     /// PREFIX "1" enables (unset, "" or "0": null); PREFIX_* knobs override defaults; a bad value is error.BadKnob.
+     pub fn parse(get: *const fn ([]const u8) ?[]const u8, comptime prefix: []const u8) error{BadKnob}!?Config {
+@@ -27,7 +28,7 @@ pub const Config = struct {
+         const on = get(prefix) orelse "";
+         if (on.len == 0 or std.mem.eql(u8, on, "0")) return if (always) bad(prefix ++ "_DEFAULT", "1 without the lane") else null;
+         if (!std.mem.eql(u8, on, "1")) return bad(prefix, on);
+-        var c: Config = .{ .default = always, .one_thread = try flag(get, prefix ++ "_BLAS_THREADS"), .call_errors = try flag(get, prefix ++ "_CALL_ERRORS"), .keep_state = try flag(get, prefix ++ "_STATE") };
++        var c: Config = .{ .default = always, .one_thread = try flag(get, prefix ++ "_BLAS_THREADS"), .call_errors = try flag(get, prefix ++ "_CALL_ERRORS"), .keep_state = try flag(get, prefix ++ "_STATE"), .short_tool = try flag(get, prefix ++ "_SHORT_TOOL") };
+         c.workers = try knob(u8, get, prefix ++ "_WORKERS", c.workers, 1, 64);
+         c.max_ms = try knob(u32, get, prefix ++ "_MAX_MS", c.max_ms, 1, 3_600_000);
+         c.max_result_tokens = try knob(u32, get, prefix ++ "_MAX_RESULT_TOKENS", c.max_result_tokens, 1, 1 << 20);
+diff --git a/zig/src/platform/environment.zig b/zig/src/platform/environment.zig
+index 7c0c1e70db..2d9117e4e4 100644
+--- a/zig/src/platform/environment.zig
++++ b/zig/src/platform/environment.zig
+@@ -42,6 +42,7 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_FLASHNEXT_BATCH_DRAWS", .scope = .cuda, .kind = .flag, .blank_default = false, .forms = "0 or 1 (0 restores per-stream Flash Next row draws; default 1)" },
+     .{ .name = "TF_STARTUP_RECEIPT", .scope = .common, .kind = .flag, .forms = "0 or 1 (opt-in startup and first completion receipts)" },
+     .{ .name = "TF_SHARED_PRICE_LOG", .scope = .common, .kind = .flag, .forms = "0 or 1 (1 logs the shared plain price, a line a round)" },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 declares the built-in tool in one line; unset: the full description)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_DEFAULT", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 offers the built-in tool to every thinking chat with room for a call, its calls unseen; unset: only to a request that lists code_interpreter)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", .scope = .common, .kind = .u32, .min = 1, .max = 1024, .blank_default = false, .forms = "a whole count of built-in calls a reply runs, from 1 to 1024 (unset: 8)" },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_STATE", .scope = .common, .kind = .flag, .blank_default = false, .forms = "0 or 1 (1 gives a built-in call what the reply's earlier clean calls defined, by running them again first; unset: each call alone)" },
+diff --git a/zig/src/platform/environment_test.zig b/zig/src/platform/environment_test.zig
+index 2155f4d92a..cde9903680 100644
+--- a/zig/src/platform/environment_test.zig
++++ b/zig/src/platform/environment_test.zig
+@@ -55,6 +55,8 @@ const valid = [_]Case{
+     .{ .name = "TENSORFOLD_TOOL_ID_KEY_FILE", .raw = "/etc/tensorfold/tool id.key", .n = 0 },
+     .{ .name = "TF_STARTUP_RECEIPT", .raw = "0", .n = 0 },
+     .{ .name = "TF_STARTUP_RECEIPT", .raw = "1", .n = 1 },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL", .raw = "0", .n = 0 },
++    .{ .name = "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL", .raw = "1", .n = 1 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_DEFAULT", .raw = "0", .n = 0 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_DEFAULT", .raw = "1", .n = 1 },
+     .{ .name = "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", .raw = "8", .n = 8 },
+diff --git a/zig/src/server/cli.zig b/zig/src/server/cli.zig
+index 528948da25..cb47e81c55 100644
+--- a/zig/src/server/cli.zig
++++ b/zig/src/server/cli.zig
+@@ -168,7 +168,7 @@ pub const flags = [_]Flag{
+ };
+ 
+ /// The variables this binary honours as the Python engine does, then the CUDA build's or the Metal build's.
+-pub const env = [_][]const u8{ "TENSORFOLD_API_KEY", "TENSORFOLD_NO_LIVE", "TENSORFOLD_SEED_SALT", "TENSORFOLD_REQUEST_LOG", "TENSORFOLD_REQUEST_JOURNAL", "TENSORFOLD_TOOL_ID_KEY_FILE", "TENSORFOLD_PHASE_METRICS", "TENSORFOLD_LIBPDFIUM", "TENSORFOLD_MAX_PDF_PAGES", "TENSORFOLD_DEVICE_CHECK", "HF_HOME", "HF_HUB_CACHE", "BRAVE_SEARCH_API_KEY", "TF_INKLING2_COMPUTE_LANE", "TF_COMPUTE_LANE", "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS", "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS", "TF_INKLING2_COMPUTE_LANE_STATE", "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", "TF_INKLING2_COMPUTE_LANE_DEFAULT" } ++
++pub const env = [_][]const u8{ "TENSORFOLD_API_KEY", "TENSORFOLD_NO_LIVE", "TENSORFOLD_SEED_SALT", "TENSORFOLD_REQUEST_LOG", "TENSORFOLD_REQUEST_JOURNAL", "TENSORFOLD_TOOL_ID_KEY_FILE", "TENSORFOLD_PHASE_METRICS", "TENSORFOLD_LIBPDFIUM", "TENSORFOLD_MAX_PDF_PAGES", "TENSORFOLD_DEVICE_CHECK", "HF_HOME", "HF_HUB_CACHE", "BRAVE_SEARCH_API_KEY", "TF_INKLING2_COMPUTE_LANE", "TF_COMPUTE_LANE", "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS", "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS", "TF_INKLING2_COMPUTE_LANE_STATE", "TF_INKLING2_COMPUTE_LANE_MAX_CALLS", "TF_INKLING2_COMPUTE_LANE_DEFAULT", "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL" } ++
+     (if (cuda_build) [_][]const u8{ "TF_CUDA_DEVICE", "TF_CUDA_SEGMENTS", "TENSORFOLD_CUDA_KERNELS", "TENSORFOLD_MEMORY_RESERVE_GIB", "TENSORFOLD_CUDA_MEMORY_LIMIT_GB", "TENSORFOLD_P2P_DIAGNOSTICS", "TENSORFOLD_P2P_PROBE" } else [_][]const u8{}) ++
+     (if (builtin.os.tag == .macos) [_][]const u8{"TF_Q27_PROFILE"} else [_][]const u8{});
+ pub const Args = struct {
+diff --git a/zig/src/server/compute_default_inkling2_test.zig b/zig/src/server/compute_default_inkling2_test.zig
+index 2618f2e9c7..93813caa20 100644
+--- a/zig/src/server/compute_default_inkling2_test.zig
++++ b/zig/src/server/compute_default_inkling2_test.zig
+@@ -16,7 +16,7 @@ const bash = "[" ++
+ ++ "]";
+ const bash_listed = bash[0 .. bash.len - 1] ++ ",{\"type\":\"code_interpreter\"}]";
+ 
+-const Ask = struct { default: bool, tools: ?[]const u8 = bash, fields: []const u8 = "{}", max_tokens: i64 = 4096, stream: bool = false, call: bool = true, pad: usize = 0, second_turn: bool = false, no_default: bool = false };
++const Ask = struct { default: bool, tools: ?[]const u8 = bash, fields: []const u8 = "{}", max_tokens: i64 = 4096, stream: bool = false, call: bool = true, pad: usize = 0, second_turn: bool = false, no_default: bool = false, short: bool = false };
+ const Run = struct { seen: fit.Seen, prompt: []const u32, held: bool, call_len: usize };
+ 
+ /// One thinking chat on Inkling 2's template whose model calls python (`pad` bytes of comment) or answers.
+@@ -42,7 +42,7 @@ fn chat(a: Allocator, ask: Ask) !Run {
+     script.* = .{ .a = a, .first = if (ask.call) called[asked.len..] else answer, .answer = answer };
+     const srv = try @import("server.zig").Server.init(a, t.io, script.engine(), text, .{ .served_name = "m", .model_ids = &.{"m"}, .enable_thinking = true, .use_drafts = false, .no_compute_default = ask.no_default }, null);
+     defer srv.deinit();
+-    var cfg: lane.Config = .{ .python = python, .default = ask.default };
++    var cfg: lane.Config = .{ .python = python, .default = ask.default, .short_tool = ask.short };
+     if (ask.no_default) cfg.default = false; // server.zig's boot under --no-compute-default
+     srv.info.compute = cfg;
+     srv.compute = lane.Pool.init(cfg, &.{ "/bin/sh", "-c", "exec \"$0\" -I -B -u -c \"$1\"", python, lane.runner.runner });
+@@ -147,3 +147,22 @@ test "compute lane: --no-compute-default parses as a serve flag" {
+     try t.expect((try @import("cli.zig").parse(arena.allocator(), &.{ "m", "--no-compute-default" }, &u)).no_compute_default);
+     try t.expect(!(try @import("cli.zig").parse(arena.allocator(), &.{"m"}, &u)).no_compute_default);
+ }
++
++test "compute lane: on Inkling 2 SHORT_TOOL declares the built-in in one line; it arms, runs unseen and keeps the cache" {
++    var arena = std.heap.ArenaAllocator.init(t.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const off = try chat(a, .{ .default = false, .call = false });
++    const long = try chat(a, .{ .default = true, .call = false });
++    const short = try chat(a, .{ .default = true, .call = false, .short = true });
++    try t.expect(short.held);
++    try t.expect(off.prompt.len < short.prompt.len and short.prompt.len < long.prompt.len);
++    const ran = try chat(a, .{ .default = true, .short = true });
++    try t.expectEqual(@as(usize, 0), ran.seen.calls);
++    try t.expectEqualStrings("stop", ran.seen.finish);
++    const off2 = try chat(a, .{ .default = false, .call = false, .second_turn = true });
++    const short2 = try chat(a, .{ .default = true, .call = false, .second_turn = true, .short = true });
++    try t.expectEqual(shared(off.prompt, off2.prompt) + short.prompt.len - off.prompt.len, shared(short.prompt, short2.prompt));
++    // a client's own code_interpreter is merged into the short declaration too
++    try t.expectEqualSlices(u32, short.prompt, (try chat(a, .{ .default = true, .call = false, .short = true, .tools = bash_listed })).prompt);
++}
+diff --git a/zig/src/server/compute_turns.zig b/zig/src/server/compute_turns.zig
+index b4a1da7621..c8d6bc45ce 100644
+--- a/zig/src/server/compute_turns.zig
++++ b/zig/src/server/compute_turns.zig
+@@ -16,6 +16,13 @@ pub const name = "python";
+ pub const opt_in = "code_interpreter";
+ pub const description = "Run Python 3 code in a sandbox with no network, no files and no installs, and get its stdout and " ++
+     "stderr. print() what you need; the value of a final bare expression is printed too.";
++/// The one-line declaration under PREFIX_SHORT_TOOL: what the tool is for, and nothing the model need not read.
++pub const short_description = "Run Python for exact computation; print() the result.";
++pub const short_definition =
++    \\{"type":"function","function":{"name":"python","description":"
++++ short_description ++
++    \\","parameters":{"type":"object","properties":{"code":{"type":"string"}},"required":["code"]}}}
++;
+ /// A call past the reply's call cap gets this in place of a result.
+ pub const limit_note = "[call limit reached: answer without running more code]";
+ pub const definition =
+@@ -124,7 +131,8 @@ pub fn tools(srv: *Server, cx: *Cx, raw: ?Value, choice: ?Value, fit: Fit, alway
+     // only an automatic choice offers it ("required" and a named function do not); the default also offers it on "none"
+     if (choice) |c| if (!(c == .null or (c == .string and std.mem.eql(u8, c.string, "auto")) or
+         (always and c == .string and std.mem.eql(u8, c.string, "none")))) return specs;
+-    const built = switch (try json.parse(cx.a, definition)) {
++    const short = if (srv.info.compute) |c| c.short_tool else false;
++    const built = switch (try json.parse(cx.a, if (short) short_definition else definition)) {
+         .ok => |v| v,
+         .err => unreachable,
+     };
+@@ -165,10 +173,12 @@ fn toolName(t: Value) []const u8 {
+     return f.strField("name") orelse "";
+ }
+ 
+-/// Whether `t` is the built-in tool (its name and our description), as `tools` added it.
++/// Whether `t` is the built-in tool (its name and one of our descriptions), as `tools` added it.
+ pub fn isBuiltIn(t: Value) bool {
+     const f = t.get("function") orelse return false;
+-    return std.mem.eql(u8, f.strField("name") orelse "", name) and std.mem.eql(u8, f.strField("description") orelse "", description);
++    const said = f.strField("description") orelse "";
++    return std.mem.eql(u8, f.strField("name") orelse "", name) and
++        (std.mem.eql(u8, said, description) or std.mem.eql(u8, said, short_description));
+ }
+ 
+ /// Whether the default's `specs` hold the built-in tool, listed or not: its calls never reach the client.
+@@ -297,6 +307,7 @@ test "the built-in definition parses and is recognized; another function named p
+     defer arena.deinit();
+     const built = (try json.parse(arena.allocator(), definition)).ok;
+     try std.testing.expect(isBuiltIn(built));
++    try std.testing.expect(isBuiltIn((try json.parse(arena.allocator(), short_definition)).ok));
+     const other = (try json.parse(arena.allocator(), "{\"type\":\"function\",\"function\":{\"name\":\"python\"}}")).ok;
+     try std.testing.expect(!isBuiltIn(other));
+ }

@@ -3,7 +3,7 @@
 #   kit/recipe check      kit/recipe fetch DEST      kit/recipe serve TARGET ENGINE_DIR MODEL_DIR
 set -euo pipefail
 kit=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-release=tensorfold-recipe-kit-539b91399381
+release=tensorfold-recipe-kit-e98657ddfade
 if command -v sha256sum >/dev/null; then sum=(sha256sum); else sum=(shasum -a 256); fi
 (cd "$kit" && "${sum[@]}" -c --quiet SHA256SUMS) >&2 || {
     echo "kit/$release.tar.gz does not match kit/SHA256SUMS: not running it" >&2

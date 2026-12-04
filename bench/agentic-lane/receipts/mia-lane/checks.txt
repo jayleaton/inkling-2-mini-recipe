@@ -1,0 +1,8 @@
+pairs 48 N 44/48 M 48/48 discordant N-only 0 M-only 4 McNemar p 0.1250
+N median wall 46.3 cut 0 errors 0 lane runs 0 requests 96
+M median wall 17.5 cut 0 errors 0 lane runs 48 requests 96
+replies {('M', 'replies'): 96, ('M', 'lane_calls'): 68, ('N', 'replies'): 96}
+lane outcomes {('M', 'ok'): 68}
+leaks 0 []
+after a tool result: thinking {('M', 'replies'): 48, ('M', 'thinking'): 48, ('N', 'replies'): 48, ('N', 'thinking'): 48}
+after a lane call in the reply: thinking {('M', 'replies'): 48, ('M', 'thinking'): 48}

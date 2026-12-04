@@ -1,0 +1,154 @@
+[
+ {
+  "gate": "hashes",
+  "passed": false,
+  "line": "2/12 equal; fibonacci-raw sampled seed 1234: got cd9c964ff01d080e495b0a0b9f2fd003897824a386a70d1145c39ae110602a19, expected 9fa26ea17bc34c4d2944ea9968913ec7514fa805279d9874d8a5bb19ea42fbfb; fibonacci-raw sampled seed 1235: got ae6ddacad7e4ea31e9a234220017c9a5555602ec813ed6f2ba4c38abf53ea876, expected 80a792d26b0547aecff9adf7997428370ac7fb07c09c244774f9b42582a2f432; fibonacci-raw sampled seed 1236: got 038621381149afb0bea72e0dad6ef3b6038fbd65b3c0216113567c9f301044bb, expected 6ddbcf21d9cc0d4b551103fa167a8031bba89bd4170f9d9f7c90e8c948961129; fibonacci-raw sampled seed 1237: got 9c6085455e3757a8f200c4a25690f0c6b5066e9825b2bac7ae26682540e1b040, expected 14df960ec980aad6f924d8ee27000c6aa91afafcb752288d571e74a9b7376d67",
+  "skipped": false,
+  "seconds": 43.031548246974126,
+  "rows": [
+   {
+    "prompt": "fibonacci-raw",
+    "mode": "greedy",
+    "seed": 1234,
+    "expected": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+    "got": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2"
+   },
+   {
+    "prompt": "fibonacci-raw",
+    "mode": "sampled",
+    "seed": 1234,
+    "expected": "9fa26ea17bc34c4d2944ea9968913ec7514fa805279d9874d8a5bb19ea42fbfb",
+    "got": "cd9c964ff01d080e495b0a0b9f2fd003897824a386a70d1145c39ae110602a19"
+   },
+   {
+    "prompt": "fibonacci-raw",
+    "mode": "sampled",
+    "seed": 1235,
+    "expected": "80a792d26b0547aecff9adf7997428370ac7fb07c09c244774f9b42582a2f432",
+    "got": "ae6ddacad7e4ea31e9a234220017c9a5555602ec813ed6f2ba4c38abf53ea876"
+   },
+   {
+    "prompt": "fibonacci-raw",
+    "mode": "sampled",
+    "seed": 1236,
+    "expected": "6ddbcf21d9cc0d4b551103fa167a8031bba89bd4170f9d9f7c90e8c948961129",
+    "got": "038621381149afb0bea72e0dad6ef3b6038fbd65b3c0216113567c9f301044bb"
+   },
+   {
+    "prompt": "fibonacci-raw",
+    "mode": "sampled",
+    "seed": 1237,
+    "expected": "14df960ec980aad6f924d8ee27000c6aa91afafcb752288d571e74a9b7376d67",
+    "got": "9c6085455e3757a8f200c4a25690f0c6b5066e9825b2bac7ae26682540e1b040"
+   },
+   {
+    "prompt": "fibonacci-raw",
+    "mode": "sampled",
+    "seed": 1238,
+    "expected": "d67cb0def58580bd81b030be93a92f5de13708c25a3e62658e292cae605842c6",
+    "got": "e3bf7096473b1e525d216b4b375a2b459ada0a3868278a350388967a24ad8346"
+   },
+   {
+    "prompt": "gpu-chat-no-think",
+    "mode": "greedy",
+    "seed": 1234,
+    "expected": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e",
+    "got": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e"
+   },
+   {
+    "prompt": "gpu-chat-no-think",
+    "mode": "sampled",
+    "seed": 1234,
+    "expected": "79d78ebdf4b9f7eb648836b3c91d9848a53ba318fa81f0e8f447f4bfd4ee5cdd",
+    "got": "a82632f0a62d5a91bc19b6d2a5f65053b630e5ba667d6e274195f330b64ca889"
+   },
+   {
+    "prompt": "gpu-chat-no-think",
+    "mode": "sampled",
+    "seed": 1235,
+    "expected": "44057d4ff2512dab9794e07a02f2b97f6095a318412ca1070d5b3d9d2c056b65",
+    "got": "485c8ca138acdff7bb83ac375e7cac1e4da43f274ed3dc7d4a6f35eb2b93a270"
+   },
+   {
+    "prompt": "gpu-chat-no-think",
+    "mode": "sampled",
+    "seed": 1236,
+    "expected": "cbde8db0dc2ae1c681488128a0c578eabb1ae933fcea65185df8f6c1404d249d",
+    "got": "5cf6e107ca6af252580906f9cc0a4ea55846be12d015ebb791bfdc54bec1fc34"
+   },
+   {
+    "prompt": "gpu-chat-no-think",
+    "mode": "sampled",
+    "seed": 1237,
+    "expected": "6daf79dbfb3bac1d7f9a45aeb468af532d472ea204d5a9ff94d05c7ced0e9cd5",
+    "got": "36e65ff17f84da01e4079596a9ae5fd84ee10f2e1eba4e78e5d35824ac0c8bd4"
+   },
+   {
+    "prompt": "gpu-chat-no-think",
+    "mode": "sampled",
+    "seed": 1238,
+    "expected": "569afab0a26f20b0f88b8a8d007c4d6d57cf05ff088341fb701d3f08835d3f2c",
+    "got": "e6925a0e67f29fc0e2fbf04c2d6d8ff828e5b7d53a870ce0a6907040513888f3"
+   }
+  ]
+ },
+ {
+  "gate": "nondeterminism",
+  "passed": false,
+  "line": "16 copies of fibonacci-raw (up to 16 open at once); sampled: 5 different outputs over 8 copies",
+  "skipped": false,
+  "seconds": 14.418358841969166,
+  "rows": [
+   {
+    "mode": "greedy",
+    "hashes": [
+     "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+     "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+     "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+     "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+     "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+     "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+     "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+     "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2"
+    ]
+   },
+   {
+    "mode": "sampled",
+    "hashes": [
+     "890cdffac43799c58112f8cdd0f5928bc7bec7e7fd1151c5efcef1e9106842d8",
+     "ddde5b9225ce637ff4c12e8719f9eccc3b190dfc1896fa245e0effc0fbfc2b88",
+     "ddde5b9225ce637ff4c12e8719f9eccc3b190dfc1896fa245e0effc0fbfc2b88",
+     "e5b7337d8123c1b80a056f9270ceccd093cf5321408c370d20f1088be13ad98c",
+     "7f24a8575fd28fb106d0a92e663824ce9bf6bacadc42afa6f0e0c21b7dbe8caa",
+     "890cdffac43799c58112f8cdd0f5928bc7bec7e7fd1151c5efcef1e9106842d8",
+     "f0e8b07cd233c162b0456779b16926ee61f16a1239f6113d4a23ff4dcb88440f",
+     "7f24a8575fd28fb106d0a92e663824ce9bf6bacadc42afa6f0e0c21b7dbe8caa"
+    ]
+   }
+  ]
+ },
+ {
+  "gate": "canary",
+  "passed": true,
+  "line": "3/3 probes",
+  "skipped": false,
+  "seconds": 3.1823150630225427,
+  "rows": []
+ },
+ {
+  "gate": "mmlu",
+  "passed": true,
+  "line": "needs --mmlu",
+  "skipped": true,
+  "seconds": 0.0,
+  "rows": []
+ },
+ {
+  "gate": "tools",
+  "passed": true,
+  "line": "2/2 chains",
+  "skipped": false,
+  "seconds": 6.14291759300977,
+  "rows": []
+ }
+]

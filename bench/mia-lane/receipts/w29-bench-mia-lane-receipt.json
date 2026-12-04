@@ -1,0 +1,365 @@
+{
+ "schema": 1,
+ "kind": "bench",
+ "testkit": "0.4.1",
+ "kit": "539b913993818185569f4a84936b36ec85b3ee26",
+ "dev": false,
+ "recipe": "inkling-2-mini",
+ "hardware": "gb10x1",
+ "engine": {
+  "name": "mia",
+  "rev": "dc2ca8a1785df6ee5c8489ee7cd18e29cf7b4568",
+  "tree": "3d60c9a768042b094f753555a1baac3aff877965",
+  "series": 50
+ },
+ "written": "2026-12-03T17:08:01Z",
+ "mock": false,
+ "arms": {
+  "spark-mia": {
+   "target": "spark-mia",
+   "profile": "spark-mia",
+   "ranks": 1,
+   "args": [
+    "--context",
+    "262144",
+    "--parallel",
+    "8",
+    "--max-tokens",
+    "32768",
+    "--thinking",
+    "--temperature",
+    "1.0",
+    "--top-p",
+    "1.0",
+    "--top-k",
+    "0",
+    "--drafter",
+    "incoai/Inkling-2-Mini-DFlash2",
+    "--vision",
+    "--kv-cache",
+    "fp8"
+   ],
+   "env": {
+    "TF_INKLING2_ATTN_FP8": "1",
+    "TF_INKLING2_PREFILL_TC": "1",
+    "TF_INKLING2_ATTN_FP8_TC": "1",
+    "TENSORFOLD_MEMORY_RESERVE_GIB": "9"
+   },
+   "experiments": {},
+   "prompt_cache_gib": "engine default",
+   "binary": {
+    "md5": "654496f7fad67f3f8f5a43f580af7d09",
+    "sha256": "e9369d4ae01c699e0f65cc3b9843e067eb38173f69c0e1ec7f69a2d51e3b0296"
+   }
+  },
+  "spark-mia-lane": {
+   "target": "spark-mia-lane",
+   "profile": "spark-mia-lane",
+   "ranks": 1,
+   "args": [
+    "--context",
+    "262144",
+    "--parallel",
+    "8",
+    "--max-tokens",
+    "32768",
+    "--thinking",
+    "--temperature",
+    "1.0",
+    "--top-p",
+    "1.0",
+    "--top-k",
+    "0",
+    "--drafter",
+    "incoai/Inkling-2-Mini-DFlash2",
+    "--vision",
+    "--kv-cache",
+    "fp8"
+   ],
+   "env": {
+    "TF_INKLING2_ATTN_FP8": "1",
+    "TF_INKLING2_PREFILL_TC": "1",
+    "TF_INKLING2_ATTN_FP8_TC": "1",
+    "TENSORFOLD_MEMORY_RESERVE_GIB": "9",
+    "TF_INKLING2_COMPUTE_LANE": "1",
+    "TF_INKLING2_COMPUTE_LANE_BLAS_THREADS": "1",
+    "TF_INKLING2_COMPUTE_LANE_CALL_ERRORS": "1",
+    "TF_INKLING2_COMPUTE_LANE_STATE": "1",
+    "TF_INKLING2_COMPUTE_LANE_MAX_CALLS": "16",
+    "TF_INKLING2_COMPUTE_LANE_DEFAULT": "1",
+    "TF_INKLING2_COMPUTE_LANE_SHORT_TOOL": "1"
+   },
+   "experiments": {},
+   "prompt_cache_gib": "engine default",
+   "binary": {
+    "md5": "654496f7fad67f3f8f5a43f580af7d09",
+    "sha256": "e9369d4ae01c699e0f65cc3b9843e067eb38173f69c0e1ec7f69a2d51e3b0296"
+   }
+  },
+  "spark-mia-control": {
+   "target": "spark-mia",
+   "profile": "spark-mia",
+   "ranks": 1,
+   "args": [
+    "--context",
+    "262144",
+    "--parallel",
+    "8",
+    "--max-tokens",
+    "32768",
+    "--thinking",
+    "--temperature",
+    "1.0",
+    "--top-p",
+    "1.0",
+    "--top-k",
+    "0",
+    "--drafter",
+    "incoai/Inkling-2-Mini-DFlash2",
+    "--vision",
+    "--kv-cache",
+    "fp8"
+   ],
+   "env": {
+    "TF_INKLING2_ATTN_FP8": "1",
+    "TF_INKLING2_PREFILL_TC": "1",
+    "TF_INKLING2_ATTN_FP8_TC": "1",
+    "TENSORFOLD_MEMORY_RESERVE_GIB": "9"
+   },
+   "experiments": {},
+   "prompt_cache_gib": "engine default",
+   "binary": {
+    "md5": "654496f7fad67f3f8f5a43f580af7d09",
+    "sha256": "e9369d4ae01c699e0f65cc3b9843e067eb38173f69c0e1ec7f69a2d51e3b0296"
+   }
+  }
+ },
+ "order": [
+  "spark-mia-control",
+  "spark-mia",
+  "spark-mia-lane",
+  "spark-mia-lane",
+  "spark-mia",
+  "spark-mia-control"
+ ],
+ "cells": [
+  "decode.code.x1",
+  "decode.chat.x1",
+  "decode.code.x2",
+  "decode.chat.x2",
+  "cold.8192",
+  "cold.32768"
+ ],
+ "bar": 0.03,
+ "samples": [
+  {
+   "arm": "spark-mia-control",
+   "metrics": {
+    "decode.code.x1": 81.90215271416066,
+    "decode.chat.x1": 81.35279639434093,
+    "decode.code.x2": 143.6,
+    "decode.chat.x2": 144.5,
+    "cold.8192": 5744,
+    "cold.32768": 5642
+   },
+   "hashes": {
+    "decode.code.x1": "cfd7d18d01cf",
+    "decode.chat.x1": "498bc17a2dd7",
+    "decode.code.x2": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+    "decode.chat.x2": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e"
+   },
+   "unequal": 0,
+   "problems": [],
+   "boot_s": 60.08685813099146,
+   "bench_s": 62.23127993702656,
+   "clients_s": 62.21296255802736,
+   "cell_s": 123.54368569201324,
+   "cache": "kept",
+   "salt": "434ed225e07b-01"
+  },
+  {
+   "arm": "spark-mia",
+   "metrics": {
+    "decode.code.x1": 81.63630456565862,
+    "decode.chat.x1": 81.19949005117545,
+    "decode.code.x2": 145.4,
+    "decode.chat.x2": 144.9,
+    "cold.8192": 5727,
+    "cold.32768": 5628
+   },
+   "hashes": {
+    "decode.code.x1": "cfd7d18d01cf",
+    "decode.chat.x1": "498bc17a2dd7",
+    "decode.code.x2": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+    "decode.chat.x2": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e"
+   },
+   "unequal": 0,
+   "problems": [],
+   "boot_s": 60.09264249401167,
+   "bench_s": 62.38439603097504,
+   "clients_s": 62.377222698007245,
+   "cell_s": 123.6963692769641,
+   "cache": "kept",
+   "salt": "434ed225e07b-02"
+  },
+  {
+   "arm": "spark-mia-lane",
+   "metrics": {
+    "decode.code.x1": 81.66822992448677,
+    "decode.chat.x1": 81.57880768003002,
+    "decode.code.x2": 145.9,
+    "decode.chat.x2": 144.9,
+    "cold.8192": 5738,
+    "cold.32768": 5641
+   },
+   "hashes": {
+    "decode.code.x1": "cfd7d18d01cf",
+    "decode.chat.x1": "498bc17a2dd7",
+    "decode.code.x2": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+    "decode.chat.x2": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e"
+   },
+   "unequal": 0,
+   "problems": [],
+   "boot_s": 60.03850040200632,
+   "bench_s": 62.08139503002167,
+   "clients_s": 62.074087710061576,
+   "cell_s": 123.35024089895887,
+   "cache": "kept",
+   "salt": "434ed225e07b-03"
+  },
+  {
+   "arm": "spark-mia-lane",
+   "metrics": {
+    "decode.code.x1": 81.42386444497596,
+    "decode.chat.x1": 81.30575958252273,
+    "decode.code.x2": 144.1,
+    "decode.chat.x2": 143.1,
+    "cold.8192": 5746,
+    "cold.32768": 5647
+   },
+   "hashes": {
+    "decode.code.x1": "cfd7d18d01cf",
+    "decode.chat.x1": "498bc17a2dd7",
+    "decode.code.x2": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+    "decode.chat.x2": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e"
+   },
+   "unequal": 0,
+   "problems": [],
+   "boot_s": 61.040877956023905,
+   "bench_s": 62.42087318201084,
+   "clients_s": 62.41352914401796,
+   "cell_s": 124.63722947600763,
+   "cache": "kept",
+   "salt": "434ed225e07b-04"
+  },
+  {
+   "arm": "spark-mia",
+   "metrics": {
+    "decode.code.x1": 81.53431426106765,
+    "decode.chat.x1": 81.40931073733647,
+    "decode.code.x2": 144.2,
+    "decode.chat.x2": 143.5,
+    "cold.8192": 5756,
+    "cold.32768": 5651
+   },
+   "hashes": {
+    "decode.code.x1": "cfd7d18d01cf",
+    "decode.chat.x1": "498bc17a2dd7",
+    "decode.code.x2": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+    "decode.chat.x2": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e"
+   },
+   "unequal": 0,
+   "problems": [],
+   "boot_s": 61.095752992958296,
+   "bench_s": 62.26398752495879,
+   "clients_s": 62.256625820999034,
+   "cell_s": 124.53438588301651,
+   "cache": "kept",
+   "salt": "434ed225e07b-05"
+  },
+  {
+   "arm": "spark-mia-control",
+   "metrics": {
+    "decode.code.x1": 81.38383801581779,
+    "decode.chat.x1": 81.38828264159909,
+    "decode.code.x2": 144.1,
+    "decode.chat.x2": 144.1,
+    "cold.8192": 5701,
+    "cold.32768": 5630
+   },
+   "hashes": {
+    "decode.code.x1": "cfd7d18d01cf",
+    "decode.chat.x1": "498bc17a2dd7",
+    "decode.code.x2": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+    "decode.chat.x2": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e"
+   },
+   "unequal": 0,
+   "problems": [],
+   "boot_s": 59.03295848198468,
+   "bench_s": 62.422402894997504,
+   "clients_s": 62.41505498299375,
+   "cell_s": 122.64035182999214,
+   "cache": "kept",
+   "salt": "434ed225e07b-06"
+  }
+ ],
+ "verdict": {
+  "a": "spark-mia",
+  "b": "spark-mia-lane",
+  "bar": 0.03,
+  "verdict": "no difference",
+  "quick": false,
+  "primary": "decode.code.x1",
+  "means": {
+   "spark-mia-control": {
+    "decode.code.x1": 81.64299536498922,
+    "decode.chat.x1": 81.37053951797,
+    "decode.code.x2": 143.85,
+    "decode.chat.x2": 144.3,
+    "cold.8192": 5722.5,
+    "cold.32768": 5636
+   },
+   "spark-mia": {
+    "decode.code.x1": 81.58530941336313,
+    "decode.chat.x1": 81.30440039425596,
+    "decode.code.x2": 144.8,
+    "decode.chat.x2": 144.2,
+    "cold.8192": 5741.5,
+    "cold.32768": 5639.5
+   },
+   "spark-mia-lane": {
+    "decode.code.x1": 81.54604718473136,
+    "decode.chat.x1": 81.44228363127638,
+    "decode.code.x2": 145.0,
+    "decode.chat.x2": 144.0,
+    "cold.8192": 5742,
+    "cold.32768": 5644
+   }
+  },
+  "change": {
+   "decode.code.x1": -0.00048124140135130666,
+   "decode.chat.x1": 0.0016958889845051228,
+   "decode.code.x2": 0.0013812154696131174,
+   "decode.chat.x2": -0.001386962552010984,
+   "cold.8192": 8.708525646605736e-05,
+   "cold.32768": 0.0007979430800602039
+  },
+  "control": "spark-mia-control",
+  "control_drift": {
+   "decode.code.x1": -0.006328462453872197,
+   "decode.chat.x1": 0.00043620193565496734,
+   "decode.code.x2": 0.0034818941504177747,
+   "decode.chat.x2": -0.0027681660899654403,
+   "cold.8192": -0.007486072423398382,
+   "cold.32768": -0.002126905352711761
+  },
+  "problems": []
+ },
+ "seconds": 743.494,
+ "capabilities": {
+  "tensorfold-native": {
+   "schema": 1,
+   "version": "1.3.2"
+  }
+ }
+}

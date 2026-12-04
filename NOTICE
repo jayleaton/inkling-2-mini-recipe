@@ -15,20 +15,24 @@ TensorFold
   contributors / https://github.com/ashhart/TensorFold".
   The files in patches/ modify TensorFold's source and are applied to it with git am before the build. Their changes
   are this project's work under the Apache License, Version 2.0; patches/metal/0001 and 0002 carry TensorFold pull
-  requests #4622 (Seth For Privacy, sethforprivacy) and #4917 (Christian Schröder, cwschroeder), and
-  patches/cuda/0010-0016 carry #4858 (Anders, ajensenwaud) and #5197 (netrunner, plotarmordev), and 0017-0024 carry
-  #5059 (Anders, ajensenwaud), under TensorFold's license. The TensorFold code they modify, and quote as diff context,
-  stays under TensorFold's licenses; keep TensorFold's NOTICE and its MIT notice with any copy of a patched tree.
+  requests #4622 (Seth For Privacy, sethforprivacy) and #4917 (Christian Schröder, cwschroeder), under TensorFold's
+  license. The TensorFold code they modify, and quote as diff context, stays under TensorFold's licenses; keep
+  TensorFold's NOTICE and its MIT notice with any copy of a patched tree.
 
-Qwenputer (patches/cuda/0008)
-  https://github.com/divagr18/qwenputer by Divyansh Agrawal, MIT License, revision bec1a0c.
-  Copyright (c) 2026 Divyansh Agrawal. The patch adds the license text as LICENSES/Qwenputer-MIT.txt in the patched
-  tree; the runner's optional circuit artifacts are compiled from it and are not part of this repository.
-
-Reference recipe (nothing of it is copied here)
-  https://github.com/MiaAI-Lab/Inkling-2-Mini-DGX-Spark-TensorFold by Mia's AI Lab (MiaAI-Lab), built on Jürgen
-  Schmied's Inkling 2 Mini CUDA engine (TensorFold pull request #4441). It is the reference this recipe follows; see
-  CREDITS.md.
+Mia's AI Lab's recipe (patches/mia, [engine.mia], the spark-mia profiles)
+  https://github.com/MiaAI-Lab/Inkling-2-Mini-DGX-Spark-TensorFold by Mia's AI Lab (MiaAI-Lab), v3.5 at commit
+  3c1c460cc9e0d1aeee97060f99c76ea45c8de92d. Copyright 2026 MiaAI-Lab, Apache License, Version 2.0.
+  patches/mia/0001-0050 are its patches/*.patch, applied to Jürgen Schmied's Inkling 2 Mini CUDA engine (TensorFold
+  pull request #4441, commit dc2ca8a1785df6ee5c8489ee7cd18e29cf7b4568, fetched from
+  https://github.com/jschmied/TensorFold).
+  Their changes are unmodified; the 19 files that had no mail header carry one naming MiaAI Lab so that git am applies
+  them, and patches/mia/SOURCE.sha256 holds the published files' SHA-256. Its NOTICE, CREDITS.md and LICENSE are
+  carried unchanged as patches/mia/NOTICE, patches/mia/CREDITS.md and patches/mia/LICENSE; its NOTICE's attributions
+  (TensorFold and its MIT notice, Zig, xgrammar and dlpack, the model files, tonyd2wild, Inco AI's DFlash2, knapcio,
+  dsgb10 / pico) apply to that series and its builds.
+  patches/mia-lane/0001-0012 are this recipe's own changes, applied on top of patches/mia ([engine.mia-lane],
+  spark-mia-lane); they change files her series changed, and 0012 its 0050 reader, as their messages say. Her
+  attributions above apply to that engine's builds too.
 
 Model files (downloaded by the user; not part of this repository)
   thinkingmachines/Inkling-2-Mini by Thinking Machines Lab and incoai/Inkling-2-Mini-DFlash2 by Inco AI, each under the

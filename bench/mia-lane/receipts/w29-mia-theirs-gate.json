@@ -1,0 +1,25 @@
+[
+ {
+  "gate": "hashes",
+  "passed": true,
+  "line": "2/2 equal (greedy only)",
+  "skipped": false,
+  "seconds": 6.317818868032191,
+  "rows": [
+   {
+    "prompt": "fibonacci-raw",
+    "mode": "greedy",
+    "seed": 1234,
+    "expected": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2",
+    "got": "cfd7d18d01cf63863e3fac0114b61e803c5e663bcc9013d9d776f7446d12cdb2"
+   },
+   {
+    "prompt": "gpu-chat-no-think",
+    "mode": "greedy",
+    "seed": 1234,
+    "expected": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e",
+    "got": "498bc17a2dd734f4e80e2df1da8ea35dc9072318b66a78312a0cd25f2884067e"
+   }
+  ]
+ }
+]

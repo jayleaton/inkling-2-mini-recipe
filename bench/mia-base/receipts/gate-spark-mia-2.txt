@@ -1,0 +1,8 @@
+inkling-2-mini: kit 539b913993818185569f4a84936b36ec85b3ee26
+FAIL conformance: 3 passed of drafted, repeat, concurrent, refusals, cancel; 5/5 plants red; resumed, evict not run (no fresh URL); FAIL drafted, concurrent (229.68 s)
+FAIL hashes: 3/12 equal; fibonacci-raw sampled seed 1234: got ec021f8e90135778928fd7e3eb00967da14641c1c77034dbdb93ecbd738622f8, expected 9fa26ea17bc34c4d2944ea9968913ec7514fa805279d9874d8a5bb19ea42fbfb; fibonacci-raw sampled seed 1235: got 2752a2f69dbee8763a6b183962bb3c031ff00b8036672e882644f28248bfaecb, expected 80a792d26b0547aecff9adf7997428370ac7fb07c09c244774f9b42582a2f432; fibonacci-raw sampled seed 1236: got 58714d82bbb90430dbc3434d07562f22a182a2a2e69848a8068875d98efbe816, expected 6ddbcf21d9cc0d4b551103fa167a8031bba89bd4170f9d9f7c90e8c948961129; fibonacci-raw sampled seed 1237: got 143e5fccc00490d9df993227be78098bd9e72ea63e549be075a746269394fc9a, expected 14df960ec980aad6f924d8ee27000c6aa91afafcb752288d571e74a9b7376d67 (41.20 s)
+FAIL nondeterminism: 16 copies of fibonacci-raw (up to 16 open at once); sampled: 7 different outputs over 8 copies (16.96 s)
+PASS canary: 3/3 probes (3.72 s)
+SKIP mmlu: needs --mmlu (0.00 s)
+PASS tools: 2/2 chains (6.28 s)
+gate: 2 passed, 3 failed, 1 skipped in 297.85 s

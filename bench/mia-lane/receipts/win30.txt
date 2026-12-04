@@ -1,0 +1,23 @@
+00:09:14 lock
+00:10:15 up spark-mia-lane TF_INKLING2_COMPUTE_LANE=0 TF_INKLING2_COMPUTE_LANE_DEFAULT=0 200
+00:10:24 dec x1 lane off {"streams": 1, "tokens": 256, "tps_sum": 84.66, "tokens_per_burst": 3.61, "gap_p50_ms": 42.79, "sha": ["275a6550ee10"], "same": true, 
+00:10:41 dec x2 lane off {"streams": 2, "tokens": 256, "tps_sum": 111.74, "tokens_per_burst": 2.89, "gap_p50_ms": 51.87, "sha": ["275a6550ee10", "6a74e09ea285"], "same": true, 
+00:11:10 dec x8 lane off {"streams": 8, "tokens": 256, "tps_sum": 268.56, "tokens_per_burst": 2.64, "gap_p50_ms": 79.31, "sha": ["275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39", "275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39"], "same": true, 
+00:12:21 up spark-mia-lane  200
+00:12:30 dec x1 lane on {"streams": 1, "tokens": 256, "tps_sum": 85.04, "tokens_per_burst": 3.61, "gap_p50_ms": 42.74, "sha": ["275a6550ee10"], "same": true, 
+00:12:47 dec x2 lane on {"streams": 2, "tokens": 256, "tps_sum": 112.72, "tokens_per_burst": 2.89, "gap_p50_ms": 51.62, "sha": ["275a6550ee10", "6a74e09ea285"], "same": true, 
+00:13:16 dec x8 lane on {"streams": 8, "tokens": 256, "tps_sum": 269.3, "tokens_per_burst": 2.64, "gap_p50_ms": 78.7, "sha": ["275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39", "275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39"], "same": true, 
+00:14:26 up spark-mia-lane  200
+00:14:36 dec x1 lane on {"streams": 1, "tokens": 256, "tps_sum": 84.98, "tokens_per_burst": 3.61, "gap_p50_ms": 43.52, "sha": ["275a6550ee10"], "same": true, 
+00:14:53 dec x2 lane on {"streams": 2, "tokens": 256, "tps_sum": 112.7, "tokens_per_burst": 2.89, "gap_p50_ms": 51.26, "sha": ["275a6550ee10", "6a74e09ea285"], "same": true, 
+00:15:22 dec x8 lane on {"streams": 8, "tokens": 256, "tps_sum": 269.59, "tokens_per_burst": 2.64, "gap_p50_ms": 78.49, "sha": ["275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39", "275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39"], "same": true, 
+00:16:32 up spark-mia-lane TF_INKLING2_COMPUTE_LANE=0 TF_INKLING2_COMPUTE_LANE_DEFAULT=0 200
+00:16:42 dec x1 lane off {"streams": 1, "tokens": 256, "tps_sum": 84.89, "tokens_per_burst": 3.61, "gap_p50_ms": 42.42, "sha": ["275a6550ee10"], "same": true, 
+00:16:59 dec x2 lane off {"streams": 2, "tokens": 256, "tps_sum": 112.52, "tokens_per_burst": 2.89, "gap_p50_ms": 51.49, "sha": ["275a6550ee10", "6a74e09ea285"], "same": true, 
+00:17:28 dec x8 lane off {"streams": 8, "tokens": 256, "tps_sum": 270.45, "tokens_per_burst": 2.61, "gap_p50_ms": 76.05, "sha": ["275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39", "275a6550ee10", "6a74e09ea285", "64f0d2781989", "097ba23ead39"], "same": true, 
+00:17:43 speed done; stage 2
+00:42:55 stage 2 rep 1 tasks of s1 rc=0
+01:09:15 stage 2 rep 1 tasks of s2 rc=0
+01:35:13 stage 2 rep 2 tasks of s1 rc=0
+01:59:03 stage 2 rep 2 tasks of s2 rc=0
+01:59:03 window 30 done
